@@ -843,6 +843,21 @@
                                         </button>
                                     </form>
                                 @endif
+
+                                @if(Auth::check() && strtolower(Auth::user()->level ?? '') === 'admin')
+                                    <!-- Aksi Hapus Tagihan (Khusus Administrator) -->
+                                    <button type="button"
+                                            class="btn btn-danger"
+                                            style="background-color: #991b1b; color: #ffffff;"
+                                            title="Hapus Tagihan (Khusus Administrator)"
+                                            onclick="openDeleteTagihanModal(this)"
+                                            data-id="{{ $tx->id_tagihan }}"
+                                            data-nama="{{ $tx->pelanggan->nama_pelanggan ?? 'Pelanggan' }}"
+                                            data-periode="{{ $tx->bulan_tahun ?? '-' }}"
+                                            data-nominal="Rp {{ number_format($tx->jml_bayar ?? 0, 0, ',', '.') }}">
+                                        <i class="fa-solid fa-trash"></i> Hapus
+                                    </button>
+                                @endif
                             </div>
                         </td>
                     </tr>
@@ -1577,3 +1592,55 @@
         </div>
     </div>
 </div>
+
+@if(Auth::check() && strtolower(Auth::user()->level ?? '') === 'admin')
+<!-- Modal Konfirmasi Hapus Tagihan -->
+<div class="modal" id="deleteTagihanModal">
+    <div class="modal-content" style="width: min(440px, 100%);">
+        <div class="modal-header">
+            <h3 style="display: flex; align-items: center; gap: 8px; color: #dc2626;">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+                <span>Konfirmasi Hapus Tagihan</span>
+            </h3>
+            <button type="button" class="modal-close" onclick="closeDeleteTagihanModal()">&times;</button>
+        </div>
+        <form action="{{ route('admin.transaksi.destroy') }}" method="POST" id="deleteTagihanForm">
+            @csrf
+            <input type="hidden" name="id_tagihan" id="delete_tagihan_id" value="">
+            <div class="modal-body" style="padding: 22px; text-align: left;">
+                <p style="font-size: 0.95rem; font-weight: 600; color: var(--text-dark); margin-bottom: 14px;">
+                    Apakah Anda yakin akan menghapus tagihan ini?
+                </p>
+                <div style="background: #fef2f2; border: 1px solid #fecaca; border-radius: 10px; padding: 12px 14px; font-size: 0.85rem; color: #7f1d1d; display: flex; flex-direction: column; gap: 4px;">
+                    <div><strong>Pelanggan:</strong> <span id="delete_tagihan_nama">-</span></div>
+                    <div><strong>Periode:</strong> <span id="delete_tagihan_periode">-</span></div>
+                    <div><strong>Nominal:</strong> <span id="delete_tagihan_nominal">-</span></div>
+                </div>
+                <p style="font-size: 0.78rem; color: var(--text-gray); margin-top: 12px;">
+                    Tindakan ini akan menghapus data tagihan secara permanen dan tercatat di log sistem.
+                </p>
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: 10px; padding: 0 22px 20px;">
+                <button type="button" class="btn" style="background: #e2e8f0; color: #334155;" onclick="closeDeleteTagihanModal()">Batal</button>
+                <button type="submit" class="btn btn-danger" style="background: #dc2626; color: #ffffff;">
+                    <i class="fa-solid fa-trash"></i> Ya, Hapus Tagihan
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    function openDeleteTagihanModal(btn) {
+        document.getElementById('delete_tagihan_id').value = btn.getAttribute('data-id') || '';
+        document.getElementById('delete_tagihan_nama').textContent = btn.getAttribute('data-nama') || '-';
+        document.getElementById('delete_tagihan_periode').textContent = btn.getAttribute('data-periode') || '-';
+        document.getElementById('delete_tagihan_nominal').textContent = btn.getAttribute('data-nominal') || '-';
+        document.getElementById('deleteTagihanModal').classList.add('active');
+    }
+
+    function closeDeleteTagihanModal() {
+        document.getElementById('deleteTagihanModal').classList.remove('active');
+    }
+</script>
+@endif

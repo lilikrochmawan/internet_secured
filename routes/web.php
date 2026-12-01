@@ -107,6 +107,7 @@ Route::prefix('administrator')->group(function () {
         Route::post('/transaksi/bayar', [AdminTransaksiController::class, 'bayar'])->name('admin.transaksi.bayar');
         Route::post('/transaksi/set-piutang', [AdminTransaksiController::class, 'setPiutang'])->name('admin.transaksi.set_piutang');
         Route::post('/transaksi/batal', [AdminTransaksiController::class, 'batal'])->name('admin.transaksi.batal');
+        Route::post('/transaksi/delete', [AdminTransaksiController::class, 'destroy'])->name('admin.transaksi.destroy');
         Route::post('/transaksi/blokir', [AdminTransaksiController::class, 'blokir'])->name('admin.transaksi.blokir');
         Route::post('/transaksi/unblokir', [AdminTransaksiController::class, 'unblokir'])->name('admin.transaksi.unblokir');
         Route::post('/transaksi/wa-notif', [AdminTransaksiController::class, 'sendNotif'])->name('admin.transaksi.notif');

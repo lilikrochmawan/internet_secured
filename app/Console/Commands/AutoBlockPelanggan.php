@@ -45,16 +45,18 @@ class AutoBlockPelanggan extends Command
         $this->info('Memulai pengecekan tagihan jatuh tempo... Sistem: ' . strtoupper($sistem));
         Log::info('AutoBlockPelanggan: Memulai proses pemblokiran otomatis. Sistem: ' . $sistem);
 
-        // Cari tagihan yang belum bayar dan belum diblokir (hanya untuk bulan berjalan saja)
+        // Cari semua tagihan yang belum bayar (bulan berjalan dan bulan sebelumnya)
+        // Termasuk yang berstatus Buka Sementara (blokir_status = null/0) maupun yang sudah blokir_status = 1
+        // agar setiap malam bisa dipastikan status isolir di Mikrotik tetap aktif jika belum lunas.
         $now = now();
-        $currentPeriod = now()->format('mY');
+        $currentPeriod = $now->copy()->format('mY');
+        $lastMonthPeriod = $now->copy()->startOfMonth()->subMonth()->format('mY');
         $unpaidBills = Tagihan::with('pelanggan')
-            ->whereNull('status_bayar')
             ->where(function ($query) {
-                $query->whereNull('blokir_status')
-                      ->orWhere('blokir_status', 0);
+                $query->whereNull('status_bayar')
+                      ->orWhereIn('status_bayar', [0, '0', 'belum', '']);
             })
-            ->where('bulan_tahun', $currentPeriod)
+            ->whereIn('bulan_tahun', [$currentPeriod, $lastMonthPeriod])
             ->get();
 
         // Filter tagihan yang sudah jatuh tempo (menggunakan jatuh_tempo di transaksi, jika null ambil dari tbl_pelanggan)
@@ -64,8 +66,15 @@ class AutoBlockPelanggan extends Command
                 return false;
             }
 
-            // Cek apakah pelanggan sedang dalam masa promo aktif pada periode ini (jika ya, jangan diblokir)
-            $activePromo = \App\Models\Promo::getActivePromoForPeriod($pelanggan->id_pelanggan, $now->format('m'), $now->format('Y'));
+            // Cek apakah pelanggan sedang dalam masa promo aktif pada periode tagihan ini
+            $billMonth = (is_string($tx->bulan_tahun) && strlen($tx->bulan_tahun) === 6)
+                ? substr($tx->bulan_tahun, 0, 2)
+                : $now->format('m');
+            $billYear = (is_string($tx->bulan_tahun) && strlen($tx->bulan_tahun) === 6)
+                ? substr($tx->bulan_tahun, 2)
+                : $now->format('Y');
+
+            $activePromo = \App\Models\Promo::getActivePromoForPeriod($pelanggan->id_pelanggan, $billMonth, $billYear);
             if ($activePromo) {
                 return false;
             }
@@ -116,12 +125,16 @@ class AutoBlockPelanggan extends Command
             }
             $processedCustomerIds[] = $pelanggan->id_pelanggan;
 
-            // Cek apakah tagihan bulan berjalan (bulan ini) sudah lunas. Jika lunas, lewati blokir.
-            $currentMonthBill = Tagihan::where('id_pelanggan', $pelanggan->id_pelanggan)
+            // Cek apakah tagihan bulan berjalan (bulan ini) sudah lunas/piutang. Jika sudah bayar bulan ini, lewati blokir walaupun bulan kemarin belum dibayar.
+            $currentMonthPaid = Tagihan::where('id_pelanggan', $pelanggan->id_pelanggan)
                 ->where('bulan_tahun', $currentPeriod)
-                ->first();
+                ->where(function ($q) {
+                    $q->whereNull('manual_invoice')->orWhere('manual_invoice', 0);
+                })
+                ->whereIn('status_bayar', [1, 2, '1', '2'])
+                ->exists();
 
-            if ($currentMonthBill && in_array($currentMonthBill->status_bayar, [1, 2])) {
+            if ($currentMonthPaid) {
                 $this->info("Pelanggan {$pelanggan->nama_pelanggan} memiliki tagihan menunggak, tetapi tagihan bulan berjalan ({$currentPeriod}) sudah lunas/piutang. Lewati blokir.");
                 Log::info("AutoBlockPelanggan: Pelanggan {$pelanggan->nama_pelanggan} memiliki tagihan menunggak, tetapi tagihan bulan berjalan ({$currentPeriod}) sudah lunas/piutang. Lewati blokir.");
                 continue;
@@ -228,34 +241,36 @@ class AutoBlockPelanggan extends Command
                 }
 
                 if ($success) {
+                    $wasPreviouslyBlockedInDb = ((int) ($tx->blokir_status ?? 0) === 1);
+
                     // Update status blokir di database
                     $tx->update(['blokir_status' => 1]);
                     $this->info('Berhasil memblokir pelanggan: ' . $pelanggan->nama_pelanggan);
                     Log::info('AutoBlockPelanggan: Berhasil memblokir ' . $pelanggan->nama_pelanggan);
 
-                    // Kirim Notifikasi WhatsApp Pemblokiran
-                    if ($blokirSetting && ($blokirSetting->status_blokir ?? '') === 'aktif' && $tokenInfo && !empty($tokenInfo->token) && !empty($pelanggan->no_telp)) {
+                    // Kirim Notifikasi WhatsApp Pemblokiran (hanya jika sebelumnya belum berstatus blokir_status = 1)
+                    if (!$wasPreviouslyBlockedInDb && $blokirSetting && ($blokirSetting->status_blokir ?? '') === 'aktif' && $tokenInfo && !empty($tokenInfo->token) && !empty($pelanggan->no_telp)) {
                         $pesan = $blokirSetting->pesan_blokir;
                         $pesan = str_replace('$nama', $pelanggan->nama_pelanggan, $pesan);
                         $pesan = str_replace('$no_telp', $pelanggan->no_telp, $pesan);
                         $pesan = str_replace('$kode_pelanggan', $pelanggan->kode_pelanggan, $pesan);
                         $pesan = str_replace('$tagihan', number_format($tx->jml_bayar, 0, ',', '.'), $pesan);
-                        $pesan = str_replace('$jatuh_tempo', \Carbon\Carbon::parse($tx->jatuh_tempo)->translatedFormat('d F Y') ?? $pelanggan->jatuh_tempo, $pesan);
+                        $pesan = str_replace('$jatuh_tempo', $tx->jatuh_tempo ? \Carbon\Carbon::parse($tx->jatuh_tempo)->translatedFormat('d F Y') : ($pelanggan->jatuh_tempo ?? '-'), $pesan);
                         $pesan = str_replace('$hari_ini', \Carbon\Carbon::now()->translatedFormat('d F Y'), $pesan);
 
                         $templateParams = [];
-                    if (!empty($blokirSetting->template_params)) {
-                        $paramsList = explode(',', $blokirSetting->template_params);
-                        foreach ($paramsList as $param) {
-                            $param = trim($param);
-                            if ($param === 'nama') $templateParams[] = $pelanggan->nama_pelanggan ?? $pelanggan->nama ?? '';
-                            elseif ($param === 'no_telp') $templateParams[] = $pelanggan->no_telp ?? '';
-                            elseif ($param === 'jatuh_tempo') $templateParams[] = \Carbon\Carbon::parse($tagihan->jatuh_tempo ?? $pelanggan->jatuh_tempo)->translatedFormat('d F Y');
-                                elseif ($param === 'tagihan') $templateParams[] = number_format($tagihan->jml_bayar, 0, ',', '.');
-                            elseif ($param === 'hari_ini') $templateParams[] = \Carbon\Carbon::now()->translatedFormat('d F Y');
-                            else $templateParams[] = $param;
+                        if (!empty($blokirSetting->template_params)) {
+                            $paramsList = explode(',', $blokirSetting->template_params);
+                            foreach ($paramsList as $param) {
+                                $param = trim($param);
+                                if ($param === 'nama') $templateParams[] = $pelanggan->nama_pelanggan ?? $pelanggan->nama ?? '';
+                                elseif ($param === 'no_telp') $templateParams[] = $pelanggan->no_telp ?? '';
+                                elseif ($param === 'jatuh_tempo') $templateParams[] = \Carbon\Carbon::parse($tx->jatuh_tempo ?? $pelanggan->jatuh_tempo)->translatedFormat('d F Y');
+                                elseif ($param === 'tagihan') $templateParams[] = number_format($tx->jml_bayar, 0, ',', '.');
+                                elseif ($param === 'hari_ini') $templateParams[] = \Carbon\Carbon::now()->translatedFormat('d F Y');
+                                else $templateParams[] = $param;
+                            }
                         }
-                    }
                         $isSent = app(\App\Services\WhatsAppService::class)->sendTemplateMessage($pelanggan->no_telp, $pesan, $blokirSetting->template_name ?? null, $templateParams, $blokirSetting->template_language ?? 'id');
                         if ($isSent) {
                             $this->info('Notifikasi WA pemblokiran terkirim ke: ' . $pelanggan->nama_pelanggan);
@@ -297,29 +312,40 @@ class AutoBlockPelanggan extends Command
             }
             $processedUnblockCustomerIds[] = $pelanggan->id_pelanggan;
 
-            $lastMonthPeriod = now()->subMonth()->format('mY');
+            $lastMonthPeriod = now()->startOfMonth()->subMonth()->format('mY');
             $shouldUnblock = true;
 
-            // 1. Cek tagihan 1 bulan sebelumnya
-            $lastMonthBill = Tagihan::where('id_pelanggan', $pelanggan->id_pelanggan)
-                ->where('bulan_tahun', $lastMonthPeriod)
-                ->first();
+            // Cek apakah tagihan bulan berjalan (bulan ini) sudah lunas/piutang
+            $currentMonthPaid = Tagihan::where('id_pelanggan', $pelanggan->id_pelanggan)
+                ->where('bulan_tahun', $currentPeriod)
+                ->where(function ($q) {
+                    $q->whereNull('manual_invoice')->orWhere('manual_invoice', 0);
+                })
+                ->whereIn('status_bayar', [1, 2, '1', '2'])
+                ->exists();
 
-            // Jika tagihan bulan lalu ada dan belum lunas, TETAP TERBLOKIR
-            if ($lastMonthBill && !in_array($lastMonthBill->status_bayar, [1, 2])) {
-                $shouldUnblock = false;
-            }
-
-            // 2. Jika bulan lalu lunas/aman, cek tagihan bulan berjalan
-            if ($shouldUnblock) {
-                $currentBill = Tagihan::where('id_pelanggan', $pelanggan->id_pelanggan)
-                    ->where('bulan_tahun', $currentPeriod)
+            if (!$currentMonthPaid) {
+                // 1. Cek tagihan 1 bulan sebelumnya
+                $lastMonthBill = Tagihan::where('id_pelanggan', $pelanggan->id_pelanggan)
+                    ->where('bulan_tahun', $lastMonthPeriod)
                     ->first();
 
-                if ($currentBill && !in_array($currentBill->status_bayar, [1, 2])) {
-                    $jatuhTempo = $currentBill->jatuh_tempo ?: $pelanggan->jatuh_tempo;
-                    if (!empty($jatuhTempo) && \Carbon\Carbon::parse($jatuhTempo)->lt($now)) {
-                        $shouldUnblock = false; // Sudah lewat jatuh tempo, tetap terblokir
+                // Jika tagihan bulan lalu ada dan belum lunas, TETAP TERBLOKIR
+                if ($lastMonthBill && !in_array($lastMonthBill->status_bayar, [1, 2, '1', '2'])) {
+                    $shouldUnblock = false;
+                }
+
+                // 2. Jika bulan lalu lunas/aman, cek tagihan bulan berjalan
+                if ($shouldUnblock) {
+                    $currentBill = Tagihan::where('id_pelanggan', $pelanggan->id_pelanggan)
+                        ->where('bulan_tahun', $currentPeriod)
+                        ->first();
+
+                    if ($currentBill && !in_array($currentBill->status_bayar, [1, 2, '1', '2'])) {
+                        $jatuhTempo = $currentBill->jatuh_tempo ?: $pelanggan->jatuh_tempo;
+                        if (!empty($jatuhTempo) && \Carbon\Carbon::parse($jatuhTempo)->lt($now)) {
+                            $shouldUnblock = false; // Sudah lewat jatuh tempo, tetap terblokir
+                        }
                     }
                 }
             }

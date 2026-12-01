@@ -182,18 +182,6 @@ class AdminDashboardController extends Controller
             ->whereIn('id_pelanggan', $allowedPelangganIds)
             ->count();
 
-        $bukaSementaraCount = Tagihan::where(function($q) {
-                $q->whereNull('status_bayar')->orWhereIn('status_bayar', [0, '0', 'belum', '']);
-            })
-            ->where('bulan_tahun', $thisMonthForTagihan)
-            ->where('jatuh_tempo', '<', Carbon::now())
-            ->where(function($q) {
-                $q->whereNull('blokir_status')->orWhere('blokir_status', '!=', 1);
-            })
-            ->whereIn('id_pelanggan', $allowedPelangganIds)
-            ->distinct('id_pelanggan')
-            ->count('id_pelanggan');
-
 
         // 3. Keluhan Stats
         $keluhanMenunggu = Keluhan::where('status_keluhan', 'menunggu')

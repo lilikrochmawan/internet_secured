@@ -1557,5 +1557,46 @@ class AdminTransaksiController extends Controller
 
         return view('admin.transaksi.print_receipt', compact('tagihan', 'profile'));
     }
+
+    /**
+     * Hapus tagihan per pelanggan (khusus akun administrator).
+     */
+    public function destroy(Request $request)
+    {
+        $user = auth()->user();
+        if (!$user || strtolower((string) ($user->level ?? '')) !== 'admin') {
+            \Illuminate\Support\Facades\Log::warning(
+                "AKSES DITOLAK: Staff [" . ($user->nama_user ?? 'Unknown') . "] (level: " . ($user->level ?? '-') . ") mencoba MENGHAPUS tagihan ID [" . $request->input('id_tagihan') . "]."
+            );
+            return redirect()->back()->with('error', 'Akses ditolak. Hanya akun Administrator yang dapat menghapus tagihan.');
+        }
+
+        $request->validate([
+            'id_tagihan' => 'required|integer',
+        ]);
+
+        $tagihan = Tagihan::with('pelanggan')->find($request->id_tagihan);
+        if (!$tagihan) {
+            return redirect()->back()->with('error', 'Data tagihan tidak ditemukan.');
+        }
+
+        $idTagihan = $tagihan->id_tagihan;
+        $namaPelanggan = $tagihan->pelanggan?->nama_pelanggan ?? 'Pelanggan Tidak Diketahui';
+        $kodePelanggan = $tagihan->pelanggan?->kode_pelanggan ?? '-';
+        $bulanTahun = $tagihan->bulan_tahun ?? '-';
+        $nominal = number_format((float) ($tagihan->jml_bayar ?? 0), 0, ',', '.');
+        $statusBayar = $tagihan->status_bayar == 1
+            ? 'LUNAS'
+            : ($tagihan->status_bayar == 2 ? 'PIUTANG' : 'BELUM BAYAR');
+        $noInvoice = $tagihan->no_invoice ?: '-';
+
+        $tagihan->delete();
+
+        \Illuminate\Support\Facades\Log::info(
+            "Staff [" . ($user->nama_user ?? 'Unknown') . "] (level: " . ($user->level ?? '-') . ") MENGHAPUS tagihan ID [{$idTagihan}] (No. Inv: {$noInvoice}, Pelanggan: {$namaPelanggan} / {$kodePelanggan}, Periode: {$bulanTahun}, Nominal: Rp {$nominal}, Status: {$statusBayar})."
+        );
+
+        return redirect()->back()->with('success', "Tagihan {$namaPelanggan} (Periode {$bulanTahun}) berhasil dihapus.");
+    }
 }
 
