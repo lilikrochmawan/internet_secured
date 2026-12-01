@@ -1483,14 +1483,32 @@
             <button class="modal-close" onclick="closeCompleteModal()" style="background: none; border: none; color: white; font-size: 1.2rem; cursor: pointer; opacity: 0.8;">&times;</button>
         </div>
         <div class="modal-body" style="padding: 24px;">
-            <form action="{{ route('admin.order_pemasangan.complete') }}" method="POST" enctype="multipart/form-data">
+            <form id="formCompleteOrder" action="{{ route('admin.order_pemasangan.complete') }}" method="POST" enctype="multipart/form-data" onsubmit="return handleCompleteFormSubmit(event, this)">
                 @csrf
                 <input type="hidden" name="id_order" id="complete_id">
 
-                <div class="form-group" style="margin-bottom: 18px; display: flex; flex-direction: column; gap: 6px;">
-                    <label for="foto_dokumentasi" style="font-size: 0.85rem; font-weight: 600; color: #334155;">Upload Foto Bukti Dokumentasi Pemasangan (Maksimal 3 Gambar) *</label>
-                    <input type="file" id="foto_dokumentasi" name="foto_dokumentasi[]" class="form-control" required multiple accept="image/*">
-                    <small style="color:var(--text-gray);">Maksimal 3 file gambar, masing-masing maksimal 5 MB (Format: jpeg, png, webp).</small>
+                <div class="form-group" style="margin-bottom: 18px; display: flex; flex-direction: column; gap: 8px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+                        <label style="font-size: 0.85rem; font-weight: 600; color: #334155; margin: 0;">Foto Dokumentasi Pemasangan (Maks. 4 Gambar) *</label>
+                        <span id="doc_count_badge" style="font-size: 0.75rem; font-weight: 700; padding: 3px 9px; border-radius: 9999px; background: #eef2ff; color: #4f46e5;">0 / 4</span>
+                    </div>
+
+                    <!-- Hidden inputs: Kamera langsung (Timeline Camera) & Galeri multi-select -->
+                    <input type="file" id="foto_dokumentasi_camera" accept="image/*" capture="environment" style="display: none;">
+                    <input type="file" id="foto_dokumentasi" name="foto_dokumentasi[]" multiple accept="image/*" style="display: none;">
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 2px;">
+                        <button type="button" id="btnDocCamera" onclick="triggerDocInput('camera')" style="display: flex; align-items: center; justify-content: center; gap: 8px; padding: 11px 12px; border-radius: 12px; border: 1.5px solid #4f46e5; background: #eef2ff; color: #4338ca; font-weight: 700; font-size: 0.84rem; cursor: pointer;">
+                            <i class="fa-solid fa-camera"></i> Kamera Timeline
+                        </button>
+                        <button type="button" id="btnDocGallery" onclick="triggerDocInput('gallery')" style="display: flex; align-items: center; justify-content: center; gap: 8px; padding: 11px 12px; border-radius: 12px; border: 1.5px solid #0ea5e9; background: #e0f2fe; color: #0369a1; font-weight: 700; font-size: 0.84rem; cursor: pointer;">
+                            <i class="fa-solid fa-images"></i> Pilih Gambar
+                        </button>
+                    </div>
+
+                    <small id="doc_compress_status" style="color:var(--text-gray); font-size: 0.78rem;">
+                        Kamera langsung otomatis menyematkan tanggal, jam, alamat & peta mini (maksimal 4 gambar).
+                    </small>
                 </div>
 
                 <!-- Preview Grid -->
@@ -1498,7 +1516,9 @@
 
                 <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:24px;">
                     <button type="button" class="btn btn-secondary" onclick="closeCompleteModal()">Batal</button>
-                    <button type="submit" class="btn btn-success" style="background-color: #16a34a; color: white; border: 1px solid #bbf7d0;">Kirim & Selesai</button>
+                    <button type="submit" id="btnCompleteSubmit" class="btn btn-success" style="background-color: #16a34a; color: white; border: 1px solid #bbf7d0;">
+                        <i class="fa-solid fa-paper-plane"></i> Kirim & Selesai
+                    </button>
                 </div>
             </form>
         </div>
@@ -2238,8 +2258,287 @@ maxNativeZoom: 21,
         });
     });
 
-    // Complete Installation Modal (Technician)
+    // Complete Installation Modal (Technician) - Max 4 Images + Timeline Camera Watermark
+    const MAX_DOCS = 4;
     let selectedDocs = [];
+    let isCompressingDocs = false;
+    let cachedTimemarkGeo = null;
+
+    function triggerDocInput(mode) {
+        if (selectedDocs.length >= MAX_DOCS) {
+            alert('Maksimal hanya boleh mengunggah ' + MAX_DOCS + ' foto dokumentasi! Hapus salah satu foto jika ingin mengganti.');
+            return;
+        }
+        if (mode === 'camera') {
+            prefetchTimemarkGeo();
+            const camInput = document.getElementById('foto_dokumentasi_camera');
+            if (camInput) camInput.click();
+        } else {
+            const galInput = document.getElementById('foto_dokumentasi');
+            if (galInput) galInput.click();
+        }
+    }
+
+    function updateDocCounterBadge() {
+        const badge = document.getElementById('doc_count_badge');
+        if (badge) {
+            badge.textContent = selectedDocs.length + ' / ' + MAX_DOCS;
+            badge.style.background = selectedDocs.length >= MAX_DOCS ? '#dcfce7' : '#eef2ff';
+            badge.style.color = selectedDocs.length >= MAX_DOCS ? '#15803d' : '#4f46e5';
+        }
+    }
+
+    function getCurrentPositionSafe(timeoutMs = 3500) {
+        return new Promise((resolve) => {
+            if (!navigator.geolocation) {
+                resolve(null);
+                return;
+            }
+            navigator.geolocation.getCurrentPosition(
+                (pos) => resolve(pos),
+                () => resolve(null),
+                { enableHighAccuracy: true, timeout: timeoutMs, maximumAge: 60000 }
+            );
+        });
+    }
+
+    async function reverseGeocodeSafe(lat, lon) {
+        try {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 2500);
+            const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}&accept-language=id`;
+            const res = await fetch(url, { signal: controller.signal });
+            clearTimeout(timer);
+            if (!res.ok) return null;
+            const data = await res.json();
+            return data.address || null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    async function prefetchTimemarkGeo() {
+        try {
+            const pos = await getCurrentPositionSafe(3500);
+            if (!pos || !pos.coords) return cachedTimemarkGeo;
+            const { latitude, longitude, altitude, speed } = pos.coords;
+            const address = await reverseGeocodeSafe(latitude, longitude);
+            cachedTimemarkGeo = {
+                lat: latitude,
+                lon: longitude,
+                altitude: typeof altitude === 'number' ? altitude : null,
+                speed: typeof speed === 'number' && speed >= 0 ? speed : 0,
+                address,
+                fetchedAt: Date.now()
+            };
+            return cachedTimemarkGeo;
+        } catch (e) {
+            return cachedTimemarkGeo;
+        }
+    }
+
+    function loadOsmTile(lat, lon, zoom = 16) {
+        return new Promise((resolve) => {
+            try {
+                const n = Math.pow(2, zoom);
+                const xFloat = ((lon + 180) / 360) * n;
+                const latRad = (lat * Math.PI) / 180;
+                const yFloat = ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n;
+                const xTile = Math.floor(xFloat);
+                const yTile = Math.floor(yFloat);
+                const offsetX = xFloat - xTile;
+                const offsetY = yFloat - yTile;
+
+                const tileImg = new Image();
+                tileImg.crossOrigin = 'anonymous';
+                const timer = setTimeout(() => resolve(null), 2200);
+                tileImg.onload = function() {
+                    clearTimeout(timer);
+                    resolve({ img: tileImg, offsetX, offsetY });
+                };
+                tileImg.onerror = function() {
+                    clearTimeout(timer);
+                    resolve(null);
+                };
+                tileImg.src = `https://tile.openstreetmap.org/${zoom}/${xTile}/${yTile}.png`;
+            } catch (e) {
+                resolve(null);
+            }
+        });
+    }
+
+    function formatTimemarkDate(dateObj) {
+        const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+        const dd = String(dateObj.getDate()).padStart(2, '0');
+        const mmm = months[dateObj.getMonth()];
+        const yyyy = dateObj.getFullYear();
+        const hh = String(dateObj.getHours()).padStart(2, '0');
+        const mi = String(dateObj.getMinutes()).padStart(2, '0');
+        const ss = String(dateObj.getSeconds()).padStart(2, '0');
+        return `${dd} ${mmm} ${yyyy} ${hh}.${mi}.${ss}`;
+    }
+
+    async function stampTimemarkCamera(file, indexNumber) {
+        let geo = cachedTimemarkGeo;
+        if (!geo || (Date.now() - geo.fetchedAt > 120000)) {
+            geo = await prefetchTimemarkGeo();
+        }
+        const tilePromise = geo ? loadOsmTile(geo.lat, geo.lon, 16) : Promise.resolve(null);
+
+        const imgDataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = (e) => resolve(e.target.result);
+            reader.onerror = () => reject(new Error('Gagal membaca gambar'));
+            reader.readAsDataURL(file);
+        });
+
+        const img = await new Promise((resolve, reject) => {
+            const im = new Image();
+            im.onload = () => resolve(im);
+            im.onerror = () => reject(new Error('Gagal memuat gambar'));
+            im.src = imgDataUrl;
+        });
+
+        const tileData = await tilePromise;
+
+        let w = img.naturalWidth || img.width;
+        let h = img.naturalHeight || img.height;
+        const maxDim = 1600;
+        if (w > maxDim || h > maxDim) {
+            if (w > h) {
+                h = Math.round((h * maxDim) / w);
+                w = maxDim;
+            } else {
+                w = Math.round((w * maxDim) / h);
+                h = maxDim;
+            }
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+
+        // --- 1. Mini Map di pojok kiri bawah ---
+        const mapW = Math.round(Math.min(w * 0.28, 300));
+        const mapH = Math.round(mapW * 0.78);
+        const pad = Math.max(12, Math.round(w * 0.015));
+        const mapX = pad;
+        const mapY = h - mapH - pad;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(mapX, mapY, mapW, mapH);
+        ctx.clip();
+
+        if (tileData && tileData.img) {
+            // Gambar tile peta dan pusatkan pada titik koordinat
+            const tileDrawSize = Math.max(mapW, mapH) * 1.4;
+            const drawX = mapX + (mapW / 2) - (tileData.offsetX * tileDrawSize);
+            const drawY = mapY + (mapH / 2) - (tileData.offsetY * tileDrawSize);
+            ctx.drawImage(tileData.img, drawX, drawY, tileDrawSize, tileDrawSize);
+        } else {
+            // Fallback peta mini gelap jika tile offline/diblokir CORS
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+            ctx.fillRect(mapX, mapY, mapW, mapH);
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+            ctx.lineWidth = 1;
+            for (let gx = mapX + 20; gx < mapX + mapW; gx += 24) {
+                ctx.beginPath(); ctx.moveTo(gx, mapY); ctx.lineTo(gx, mapY + mapH); ctx.stroke();
+            }
+            for (let gy = mapY + 20; gy < mapY + mapH; gy += 24) {
+                ctx.beginPath(); ctx.moveTo(mapX, gy); ctx.lineTo(mapX + mapW, gy); ctx.stroke();
+            }
+        }
+
+        // Gambar Pin Merah di tengah mini map
+        const pinX = mapX + mapW / 2;
+        const pinY = mapY + mapH / 2;
+        const pinR = Math.max(7, Math.round(mapW * 0.045));
+        ctx.fillStyle = '#ef4444';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(pinX, pinY - pinR * 0.6, pinR, Math.PI, 0, false);
+        ctx.lineTo(pinX, pinY + pinR * 1.1);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(pinX, pinY - pinR * 0.6, pinR * 0.36, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Border tipis mini map
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(mapX, mapY, mapW, mapH);
+
+        // --- 2. Teks Timeline / Lokasi di pojok kanan bawah ---
+        const lines = [];
+        lines.push(formatTimemarkDate(new Date()));
+
+        if (geo && geo.address) {
+            const a = geo.address;
+            const street = [a.house_number, a.road].filter(Boolean).join(' ');
+            const village = a.village || a.suburb || a.neighbourhood || '';
+            const district = a.city_district || a.county || '';
+            const city = a.city || a.town || a.municipality || a.regency || '';
+            const state = a.state || '';
+            if (street) lines.push(street);
+            if (village) lines.push(village);
+            if (district) lines.push(district);
+            if (city) lines.push(city);
+            if (state) lines.push(state);
+        } else if (geo) {
+            lines.push(`Lat: ${geo.lat.toFixed(6)}, Lon: ${geo.lon.toFixed(6)}`);
+        } else {
+            lines.push('Lokasi GPS tidak aktif');
+        }
+
+        const altStr = (geo && geo.altitude !== null) ? `${geo.altitude.toFixed(1)}msnm` : '0.0msnm';
+        const spdKmh = geo ? (geo.speed * 3.6).toFixed(1) : '0.0';
+        lines.push(`Altitude:${altStr}`);
+        lines.push(`Speed:${spdKmh}km/h`);
+        lines.push(`Index number: ${indexNumber}`);
+
+        const fontSize = Math.max(16, Math.round(w * 0.028));
+        const lineHeight = Math.round(fontSize * 1.24);
+        ctx.save();
+        ctx.font = `600 ${fontSize}px "Segoe UI", Arial, sans-serif`;
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'bottom';
+        ctx.fillStyle = '#ffffff';
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
+        ctx.shadowBlur = Math.max(4, Math.round(fontSize * 0.25));
+        ctx.shadowOffsetX = 1.5;
+        ctx.shadowOffsetY = 1.5;
+
+        let curY = h - pad;
+        const textX = w - pad;
+        for (let i = lines.length - 1; i >= 0; i--) {
+            ctx.fillText(lines[i], textX, curY);
+            curY -= lineHeight;
+        }
+        ctx.restore();
+
+        return new Promise((resolve) => {
+            canvas.toBlob((blob) => {
+                if (!blob) {
+                    resolve(file);
+                    return;
+                }
+                const outFile = new File([blob], `timemark_${Date.now()}_${indexNumber}.jpg`, {
+                    type: 'image/jpeg',
+                    lastModified: Date.now()
+                });
+                resolve(outFile);
+            }, 'image/jpeg', 0.84);
+        });
+    }
 
     function updateFileInput() {
         const fileInput = document.getElementById('foto_dokumentasi');
@@ -2250,13 +2549,7 @@ maxNativeZoom: 21,
             dataTransfer.items.add(file);
         });
         fileInput.files = dataTransfer.files;
-        
-        // Toggle required attribute based on files presence
-        if (selectedDocs.length > 0) {
-            fileInput.removeAttribute('required');
-        } else {
-            fileInput.setAttribute('required', 'required');
-        }
+        updateDocCounterBadge();
     }
 
     function renderPreviews() {
@@ -2285,14 +2578,89 @@ maxNativeZoom: 21,
 
             previewGrid.appendChild(previewItem);
         });
+        updateDocCounterBadge();
+    }
+
+    async function addDokumentasiFiles(rawFiles, fromCamera = false) {
+        if (!rawFiles || rawFiles.length === 0) return;
+
+        const remaining = MAX_DOCS - selectedDocs.length;
+        if (rawFiles.length > remaining) {
+            alert('Maksimal hanya boleh mengunggah ' + MAX_DOCS + ' foto dokumentasi! Sisa slot: ' + remaining + ' gambar lagi.');
+            updateFileInput();
+            return;
+        }
+
+        const statusEl = document.getElementById('doc_compress_status');
+        const submitBtn = document.getElementById('btnCompleteSubmit');
+        isCompressingDocs = true;
+        if (submitBtn) submitBtn.disabled = true;
+        if (statusEl) {
+            statusEl.textContent = fromCamera
+                ? 'Menyematkan tanggal, lokasi & peta (Timeline Camera)...'
+                : 'Sedang memproses & mengompres gambar...';
+            statusEl.style.color = '#4f46e5';
+        }
+
+        try {
+            for (const file of rawFiles) {
+                if (!file.type || !file.type.startsWith('image/')) {
+                    continue;
+                }
+                const nextIndex = selectedDocs.length + 1;
+                const processed = fromCamera
+                    ? await stampTimemarkCamera(file, nextIndex)
+                    : await compressImageFile(file, 1600, 1600, 0.82);
+                if (selectedDocs.length < MAX_DOCS) {
+                    selectedDocs.push(processed);
+                }
+            }
+        } catch (err) {
+            console.error('Dokumentasi process error:', err);
+        } finally {
+            isCompressingDocs = false;
+            if (submitBtn) submitBtn.disabled = false;
+            if (statusEl) {
+                statusEl.textContent = 'Kamera langsung otomatis menyematkan tanggal, jam, alamat & peta mini (maksimal 4 gambar).';
+                statusEl.style.color = 'var(--text-gray)';
+            }
+            renderPreviews();
+            updateFileInput();
+        }
+    }
+
+    function handleCompleteFormSubmit(event, form) {
+        if (isCompressingDocs) {
+            event.preventDefault();
+            alert('Mohon tunggu, gambar masih sedang diproses...');
+            return false;
+        }
+        if (selectedDocs.length === 0) {
+            event.preventDefault();
+            alert('Wajib melampirkan minimal 1 foto bukti dokumentasi pemasangan!');
+            return false;
+        }
+        updateFileInput();
+        const submitBtn = document.getElementById('btnCompleteSubmit');
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Mengupload...';
+        }
+        return true;
     }
 
     function openCompleteModal(id) {
         selectedDocs = [];
+        isCompressingDocs = false;
+        prefetchTimemarkGeo();
         const fileInput = document.getElementById('foto_dokumentasi');
-        if (fileInput) {
-            fileInput.value = '';
-            fileInput.setAttribute('required', 'required');
+        const camInput = document.getElementById('foto_dokumentasi_camera');
+        if (fileInput) fileInput.value = '';
+        if (camInput) camInput.value = '';
+        const submitBtn = document.getElementById('btnCompleteSubmit');
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> Kirim & Selesai';
         }
         renderPreviews();
         document.getElementById('complete_id').value = id;
@@ -2303,23 +2671,22 @@ maxNativeZoom: 21,
         document.getElementById('completeModal').classList.remove('active');
     }
 
-    // JS handler for multiple images previewing and adding
+    // JS handler for camera capture (Timeline Camera) and gallery multiple selection
     document.addEventListener("DOMContentLoaded", function() {
         const fileInput = document.getElementById('foto_dokumentasi');
         if (fileInput) {
-            fileInput.addEventListener('change', function() {
-                const newFiles = Array.from(this.files);
-                
-                if (selectedDocs.length + newFiles.length > 3) {
-                    alert('Maksimal hanya boleh mengunggah 3 foto dokumentasi!');
-                    updateFileInput();
-                    return;
-                }
+            fileInput.addEventListener('change', async function() {
+                const newFiles = Array.from(this.files || []);
+                await addDokumentasiFiles(newFiles, false);
+            });
+        }
 
-                // Append and avoid duplicate object references if chosen twice
-                selectedDocs = selectedDocs.concat(newFiles);
-                renderPreviews();
-                updateFileInput();
+        const camInput = document.getElementById('foto_dokumentasi_camera');
+        if (camInput) {
+            camInput.addEventListener('change', async function() {
+                const newFiles = Array.from(this.files || []);
+                this.value = '';
+                await addDokumentasiFiles(newFiles, true);
             });
         }
     });

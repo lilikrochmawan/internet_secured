@@ -557,13 +557,13 @@ class AdminOrderPemasanganController extends Controller
     {
         $request->validate([
             'id_order' => 'required|integer|exists:tbl_order_pemasangan,id',
-            'foto_dokumentasi' => 'required|array|min:1|max:3',
+            'foto_dokumentasi' => 'required|array|min:1|max:4',
             'foto_dokumentasi.*' => 'image|mimes:jpeg,jpg,png,gif,webp|max:20480',
         ], [
             'foto_dokumentasi.required' => 'Wajib melampirkan foto bukti dokumentasi pemasangan!',
             'foto_dokumentasi.array' => 'Format file tidak valid.',
             'foto_dokumentasi.min' => 'Wajib melampirkan minimal 1 foto bukti dokumentasi!',
-            'foto_dokumentasi.max' => 'Maksimal hanya boleh mengunggah 3 foto bukti dokumentasi!',
+            'foto_dokumentasi.max' => 'Maksimal hanya boleh mengunggah 4 foto bukti dokumentasi!',
             'foto_dokumentasi.*.image' => 'File harus berupa gambar.',
             'foto_dokumentasi.*.max' => 'Ukuran setiap file gambar maksimal 20 MB.',
         ]);
