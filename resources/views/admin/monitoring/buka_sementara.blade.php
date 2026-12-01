@@ -128,6 +128,73 @@
         background: #f1f5f9;
         color: #475569;
     }
+
+    .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        border: none;
+        border-radius: 10px;
+        padding: 9px 16px;
+        font-size: 0.85rem;
+        font-weight: 600;
+        cursor: pointer;
+        text-decoration: none;
+        transition: all 0.18s ease;
+        line-height: 1.2;
+        white-space: nowrap;
+    }
+
+    .btn:active {
+        transform: scale(0.97);
+    }
+
+    .btn-primary {
+        background: linear-gradient(135deg, #4f46e5, #6366f1);
+        color: #ffffff;
+        box-shadow: 0 4px 12px rgba(79, 70, 229, 0.25);
+    }
+
+    .btn-primary:hover {
+        background: linear-gradient(135deg, #4338ca, #4f46e5);
+        box-shadow: 0 6px 16px rgba(79, 70, 229, 0.35);
+    }
+
+    .btn-danger {
+        background: linear-gradient(135deg, #dc2626, #ef4444);
+        color: #ffffff;
+        box-shadow: 0 4px 12px rgba(220, 38, 38, 0.22);
+    }
+
+    .btn-danger:hover {
+        background: linear-gradient(135deg, #b91c1c, #dc2626);
+        box-shadow: 0 6px 16px rgba(220, 38, 38, 0.32);
+    }
+
+    .btn-danger-soft {
+        background: #fef2f2;
+        color: #dc2626;
+        border: 1px solid #fecaca;
+    }
+
+    .btn-danger-soft:hover {
+        background: #dc2626;
+        color: #ffffff;
+        border-color: #dc2626;
+        box-shadow: 0 4px 12px rgba(220, 38, 38, 0.22);
+    }
+
+    .btn-secondary {
+        background: #f1f5f9;
+        color: #334155;
+        border: 1px solid #e2e8f0;
+    }
+
+    .btn-secondary:hover {
+        background: #e2e8f0;
+        color: #0f172a;
+    }
 </style>
 @endsection
 
@@ -165,30 +232,46 @@
             <input type="text" name="search" class="form-control" style="width: 100%;" value="{{ $search }}" placeholder="Cari nama, kode pelanggan, username PPPoE, atau no. WA...">
         </div>
 
-        <button type="submit" class="btn btn-primary" style="padding: 8px 16px;">
+        <button type="submit" class="btn btn-primary">
             <i class="fa-solid fa-magnifying-glass"></i> Cari
         </button>
         @if($search !== '' || $selected_device_id !== 'all')
-            <a href="{{ route('admin.monitoring.buka_sementara') }}" class="btn" style="background: #f1f5f9; color: #334155; padding: 8px 14px;">Reset</a>
+            <a href="{{ route('admin.monitoring.buka_sementara') }}" class="btn btn-secondary">
+                <i class="fa-solid fa-rotate-left"></i> Reset
+            </a>
         @endif
     </form>
 
     <div class="grid-stats">
-        <div class="stat-card">
-            <div class="stat-icon" style="background: #ffedd5; color: #ea580c;">
-                <i class="fa-solid fa-unlock-keyhole"></i>
+        <div class="stat-card" style="justify-content: space-between;">
+            <div style="display: flex; align-items: center; gap: 16px;">
+                <div class="stat-icon" style="background: #ffedd5; color: #ea580c;">
+                    <i class="fa-solid fa-unlock-keyhole"></i>
+                </div>
+                <div>
+                    <div style="font-size: 1.6rem; font-weight: 800; color: #ea580c; line-height: 1.1;">{{ $items->count() }}</div>
+                    <div style="font-size: 0.82rem; font-weight: 600; color: #64748b; margin-top: 4px;">Total Client Buka Sementara</div>
+                </div>
             </div>
-            <div>
-                <div style="font-size: 1.6rem; font-weight: 800; color: #ea580c; line-height: 1.1;">{{ $items->count() }}</div>
-                <div style="font-size: 0.82rem; font-weight: 600; color: #64748b; margin-top: 4px;">Total Client Buka Sementara</div>
-            </div>
+            @if($items->isNotEmpty())
+                <button type="button" class="btn btn-danger" onclick="document.getElementById('blokirSemuaModal').style.display='flex'">
+                    <i class="fa-solid fa-ban"></i> Blokir Semua ({{ $items->count() }})
+                </button>
+            @endif
         </div>
     </div>
 
     <div class="card">
         <div class="card-header">
             <h3 style="font-size: 1rem; font-weight: 700; color: var(--text-dark); margin: 0;">Daftar Pelanggan Buka Sementara</h3>
-            <span style="font-size: 0.8rem; color: #64748b;">Menampilkan {{ $items->count() }} pelanggan</span>
+            <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+                <span style="font-size: 0.8rem; color: #64748b;">Menampilkan {{ $items->count() }} pelanggan</span>
+                @if($items->isNotEmpty())
+                    <button type="button" class="btn btn-danger" style="padding: 7px 14px; font-size: 0.8rem;" onclick="document.getElementById('blokirSemuaModal').style.display='flex'">
+                        <i class="fa-solid fa-ban"></i> Blokir Semua
+                    </button>
+                @endif
+            </div>
         </div>
         <div class="table-responsive">
             <table>
@@ -240,7 +323,7 @@
                                 <form action="{{ route('admin.transaksi.blokir') }}" method="POST" onsubmit="return confirm('Blokir/isolir akses internet pelanggan {{ addslashes($p->nama_pelanggan ?? '') }} di Mikrotik sekarang?')">
                                     @csrf
                                     <input type="hidden" name="id_tagihan" value="{{ $tx->id_tagihan }}">
-                                    <button type="submit" class="btn btn-danger" style="background-color: #fee2e2; color: #dc2626; padding: 6px 12px; font-size: 0.8rem;">
+                                    <button type="submit" class="btn btn-danger-soft" style="padding: 7px 13px; font-size: 0.8rem;">
                                         <i class="fa-solid fa-ban"></i> Blokir Sekarang
                                     </button>
                                 </form>
@@ -258,6 +341,43 @@
             </table>
         </div>
     </div>
+
+    @if($items->isNotEmpty())
+    <!-- Popup Konfirmasi Blokir Semua -->
+    <div id="blokirSemuaModal" style="position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); z-index: 9998; display: none; align-items: center; justify-content: center; padding: 16px;">
+        <div style="background: #ffffff; border-radius: 18px; width: min(450px, 100%); box-shadow: 0 20px 45px rgba(15, 23, 42, 0.25); overflow: hidden;">
+            <div style="padding: 18px 22px; background: #fef2f2; border-bottom: 1px solid #fecaca; display: flex; align-items: center; justify-content: space-between;">
+                <div style="display: flex; align-items: center; gap: 10px; color: #b91c1c; font-weight: 800; font-size: 1rem;">
+                    <i class="fa-solid fa-ban" style="font-size: 1.15rem;"></i>
+                    <span>Konfirmasi Blokir Semua</span>
+                </div>
+                <button type="button" onclick="document.getElementById('blokirSemuaModal').style.display='none'" style="background: none; border: none; font-size: 1.4rem; line-height: 1; color: #991b1b; cursor: pointer;">&times;</button>
+            </div>
+            <form action="{{ route('admin.monitoring.buka_sementara.blokir_semua') }}" method="POST" onsubmit="var b=document.getElementById('btnSubmitBlokirSemua'); b.disabled=true; b.innerHTML='<i class=\'fa-solid fa-spinner fa-spin\'></i> Memproses...';">
+                @csrf
+                @foreach($items as $tx)
+                    <input type="hidden" name="tagihan_ids[]" value="{{ $tx->id_tagihan }}">
+                @endforeach
+                <div style="padding: 20px 22px; color: #334155; font-size: 0.92rem; line-height: 1.6;">
+                    <p style="margin: 0 0 12px 0; font-weight: 700; color: #0f172a;">
+                        Apakah Anda yakin akan memblokir semua pelanggan Buka Sementara?
+                    </p>
+                    <div style="background: #fff7ed; border: 1px solid #fed7aa; border-radius: 12px; padding: 12px 14px; font-size: 0.85rem; color: #9a3412;">
+                        Sebanyak <strong>{{ $items->count() }} pelanggan</strong> pada daftar ini akan langsung diisolir di Mikrotik dan koneksi aktifnya akan diputus.
+                    </div>
+                </div>
+                <div style="padding: 0 22px 18px; display: flex; justify-content: flex-end; gap: 10px;">
+                    <button type="button" class="btn btn-secondary" onclick="document.getElementById('blokirSemuaModal').style.display='none'">
+                        Batal
+                    </button>
+                    <button type="submit" id="btnSubmitBlokirSemua" class="btn btn-danger">
+                        <i class="fa-solid fa-ban"></i> Ya, Blokir Semua
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+    @endif
 
     @if(!$mikrotikConnected || !empty($disconnectedRouters))
     <!-- Popup Peringatan Mikrotik Tidak Terhubung -->

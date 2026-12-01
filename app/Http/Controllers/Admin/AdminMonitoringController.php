@@ -1258,4 +1258,140 @@ class AdminMonitoringController extends Controller
             'disconnectedRouters' => $disconnectedRouters,
         ]);
     }
+
+    public function blokirSemuaBukaSementara(Request $request)
+    {
+        set_time_limit(600);
+
+        $allowedPelangganIds = \App\Models\Pelanggan::allowedForUser()->pluck('id_pelanggan')->toArray();
+        if (empty($allowedPelangganIds)) {
+            return back()->withErrors(['error' => 'Tidak ada pelanggan yang dapat diproses.']);
+        }
+
+        $tagihanIds = $request->input('tagihan_ids', []);
+        if (!is_array($tagihanIds) || empty($tagihanIds)) {
+            return back()->withErrors(['error' => 'Tidak ada data tagihan Buka Sementara yang dipilih untuk diblokir.']);
+        }
+
+        $tagihans = \App\Models\Tagihan::with(['pelanggan.users'])
+            ->whereIn('id_tagihan', array_map('intval', $tagihanIds))
+            ->whereIn('id_pelanggan', $allowedPelangganIds)
+            ->get();
+
+        if ($tagihans->isEmpty()) {
+            return back()->withErrors(['error' => 'Data tagihan tidak ditemukan.']);
+        }
+
+        require_once base_path('include/routeros_api.php');
+        $checkUser = DB::table('tbl_penggunamikrotik')->first();
+        $isStatic = ($checkUser && $checkUser->ippelanggan === 'statik');
+
+        $connections = [];
+        $successCount = 0;
+        $failCount = 0;
+
+        foreach ($tagihans as $tx) {
+            $pelanggan = $tx->pelanggan;
+            if (!$pelanggan) {
+                $failCount++;
+                continue;
+            }
+
+            $idMikrotik = $pelanggan->id_mikrotik ?: 1;
+            $mikrotik = DB::table('tbl_mikrotik')->where('id_mikrotik', $idMikrotik)->first();
+            if (!$mikrotik) {
+                $failCount++;
+                continue;
+            }
+
+            if (!isset($connections[$idMikrotik])) {
+                $API = new \RouterosAPI();
+                $API->timeout = 3;
+                $API->attempts = 1;
+                $API->delay = 0;
+                if ($API->connect($mikrotik->ip, $mikrotik->username, $mikrotik->password)) {
+                    $connections[$idMikrotik] = $API;
+                } else {
+                    $connections[$idMikrotik] = false;
+                }
+            }
+
+            $API = $connections[$idMikrotik];
+            if (!$API) {
+                $failCount++;
+                continue;
+            }
+
+            try {
+                $blocked = false;
+                if ($isStatic) {
+                    if (!empty($pelanggan->ip_address)) {
+                        $existing = $API->comm('/ip/firewall/address-list/print', [
+                            '?address' => $pelanggan->ip_address,
+                            '?list' => 'blocked_clients',
+                        ]);
+                        if (empty($existing)) {
+                            $API->comm('/ip/firewall/address-list/add', [
+                                'list' => 'blocked_clients',
+                                'address' => $pelanggan->ip_address,
+                                'comment' => 'Blokir Bulanan ' . $pelanggan->ip_address,
+                            ]);
+                        }
+                        $blocked = true;
+                    }
+                } else {
+                    $user = $pelanggan->users->first();
+                    if ($user) {
+                        $API->comm('/ppp/secret/set', [
+                            'numbers' => $user->username,
+                            'profile' => 'pppoe-isolir',
+                        ]);
+                        $API->comm('/ppp/secret/enable', [
+                            'numbers' => $user->username,
+                        ]);
+
+                        $activeConns = $API->comm('/ppp/active/print', [
+                            '?name' => $user->username,
+                        ]) ?: [];
+                        foreach ($activeConns as $conn) {
+                            $API->comm('/ppp/active/remove', [
+                                '.id' => $conn['.id'],
+                            ]);
+                        }
+                        $blocked = true;
+                    }
+                }
+
+                if ($blocked) {
+                    $tx->update(['blokir_status' => 1]);
+                    $successCount++;
+                } else {
+                    $failCount++;
+                }
+            } catch (\Throwable $e) {
+                $failCount++;
+            }
+        }
+
+        foreach ($connections as $API) {
+            if ($API) {
+                $API->disconnect();
+            }
+        }
+
+        $staff = \Illuminate\Support\Facades\Auth::user();
+        \Illuminate\Support\Facades\Log::info(
+            "Staff [" . ($staff->nama_user ?? 'Unknown') . "] (level: " . ($staff->level ?? '-') . ") menjalankan BLOKIR SEMUA Buka Sementara: Berhasil [{$successCount}], Gagal [{$failCount}]."
+        );
+
+        if ($successCount > 0 && $failCount === 0) {
+            return redirect()->route('admin.monitoring.buka_sementara')
+                ->with('success', "Berhasil memblokir {$successCount} pelanggan Buka Sementara di Mikrotik.");
+        } elseif ($successCount > 0) {
+            return redirect()->route('admin.monitoring.buka_sementara')
+                ->with('success', "Berhasil memblokir {$successCount} pelanggan, namun {$failCount} pelanggan gagal (router/user tidak ditemukan atau offline).");
+        }
+
+        return back()->withErrors(['error' => "Gagal memblokir {$failCount} pelanggan. Pastikan Router Mikrotik terhubung."]);
+    }
 }

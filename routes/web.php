@@ -181,6 +181,7 @@ Route::prefix('administrator')->group(function () {
         // Monitoring Mikrotik (Realtime, Active Clients, PPPoE Secrets, Profiles, Remote ONT)
         Route::get('/monitoring', [AdminMonitoringController::class, 'index'])->name('admin.monitoring.index');
         Route::get('/monitoring/buka-sementara', [AdminMonitoringController::class, 'bukaSementara'])->name('admin.monitoring.buka_sementara');
+        Route::post('/monitoring/buka-sementara/blokir-semua', [AdminMonitoringController::class, 'blokirSemuaBukaSementara'])->name('admin.monitoring.buka_sementara.blokir_semua');
         Route::get('/monitoring/resources', [AdminMonitoringController::class, 'getResources'])->name('admin.monitoring.resources');
         Route::get('/monitoring/interfaces', [AdminMonitoringController::class, 'getInterfaces'])->name('admin.monitoring.interfaces');
         Route::post('/monitoring/traffic', [AdminMonitoringController::class, 'getTraffic'])->name('admin.monitoring.traffic');
