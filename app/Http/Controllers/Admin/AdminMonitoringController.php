@@ -1139,4 +1139,123 @@ class AdminMonitoringController extends Controller
 
         return back()->withErrors(['error' => 'Gagal terhubung ke Router Mikrotik API.']);
     }
+
+    public function bukaSementara(Request $request)
+    {
+        $mikrotik_devices = DB::table('tbl_mikrotik')->get();
+        $selected_device_id = $request->get('device_id', 'all');
+        $search = trim((string) $request->get('search', ''));
+
+        $allowedPelangganIds = \App\Models\Pelanggan::allowedForUser()->pluck('id_pelanggan')->toArray();
+        if (empty($allowedPelangganIds)) {
+            return view('admin.monitoring.buka_sementara', [
+                'items' => collect(),
+                'mikrotik_devices' => $mikrotik_devices,
+                'selected_device_id' => $selected_device_id,
+                'search' => $search,
+                'mikrotikConnected' => false,
+                'disconnectedRouters' => [],
+            ]);
+        }
+
+        $pelanggans = \App\Models\Pelanggan::with(['users'])
+            ->whereIn('id_pelanggan', $allowedPelangganIds)
+            ->get();
+
+        $pelangganMap = [];
+        $ipToPelangganId = [];
+        foreach ($pelanggans as $p) {
+            if (!empty($p->ip_address)) {
+                $ipToPelangganId[$p->ip_address] = $p->id_pelanggan;
+            }
+            foreach ($p->users as $u) {
+                $pelangganMap[strtolower($u->username)] = $p;
+            }
+        }
+
+        $liveBlockedClientIds = [];
+        $mikrotikConnected = false;
+        $disconnectedRouters = [];
+
+        $routersToCheck = ($selected_device_id !== 'all' && is_numeric($selected_device_id))
+            ? $mikrotik_devices->where('id_mikrotik', (int) $selected_device_id)
+            : $mikrotik_devices;
+
+        try {
+            require_once base_path('include/routeros_api.php');
+            foreach ($routersToCheck as $mik) {
+                $API = new \RouterosAPI();
+                $API->timeout = 2;
+                $API->attempts = 1;
+                $API->delay = 0;
+
+                if ($API->connect($mik->ip, $mik->username, $mik->password)) {
+                    $mikrotikConnected = true;
+
+                    $secrets = $API->comm('/ppp/secret/print', [
+                        '.proplist' => 'name,disabled,profile',
+                    ]) ?: [];
+                    foreach ($secrets as $s) {
+                        $uname = strtolower($s['name'] ?? '');
+                        if (!isset($pelangganMap[$uname])) {
+                            continue;
+                        }
+                        $profile = strtolower($s['profile'] ?? '');
+                        $disabled = ($s['disabled'] ?? 'false') === 'true';
+                        if (str_contains($profile, 'isolir') || $disabled) {
+                            $liveBlockedClientIds[] = $pelangganMap[$uname]->id_pelanggan;
+                        }
+                    }
+
+                    $addressList = $API->comm('/ip/firewall/address-list/print', [
+                        '?list' => 'blocked_clients',
+                    ]) ?: [];
+                    foreach ($addressList as $list) {
+                        $comment = strtolower($list['comment'] ?? '');
+                        $addr = $list['address'] ?? '';
+                        if (str_contains($comment, 'blokir') && $addr !== '' && isset($ipToPelangganId[$addr])) {
+                            $liveBlockedClientIds[] = $ipToPelangganId[$addr];
+                        }
+                    }
+
+                    $API->disconnect();
+                } else {
+                    $disconnectedRouters[] = ($mik->nama_mikrotik ?? 'Mikrotik') . ' (' . ($mik->ip ?? '-') . ')';
+                }
+            }
+        } catch (\Throwable $e) {
+            // Fallback ke DB jika router gagal terhubung
+        }
+
+        $items = app(\App\Services\TagihanService::class)->getBukaSementaraTagihans(
+            $allowedPelangganIds,
+            $mikrotikConnected ? array_values(array_unique($liveBlockedClientIds)) : null
+        );
+
+        if ($selected_device_id !== 'all' && is_numeric($selected_device_id)) {
+            $deviceIdInt = (int) $selected_device_id;
+            $items = $items->filter(fn($tx) => (int) ($tx->pelanggan?->id_mikrotik ?: 1) === $deviceIdInt)->values();
+        }
+
+        if ($search !== '') {
+            $q = mb_strtolower($search);
+            $items = $items->filter(function ($tx) use ($q) {
+                $p = $tx->pelanggan;
+                $nama = mb_strtolower($p?->nama_pelanggan ?? '');
+                $kode = mb_strtolower($p?->kode_pelanggan ?? '');
+                $telp = mb_strtolower($p?->no_telp ?? '');
+                $uname = mb_strtolower($p?->users?->first()?->username ?? '');
+                return str_contains($nama, $q) || str_contains($kode, $q) || str_contains($telp, $q) || str_contains($uname, $q);
+            })->values();
+        }
+
+        return view('admin.monitoring.buka_sementara', [
+            'items' => $items,
+            'mikrotik_devices' => $mikrotik_devices,
+            'selected_device_id' => $selected_device_id,
+            'search' => $search,
+            'mikrotikConnected' => $mikrotikConnected,
+            'disconnectedRouters' => $disconnectedRouters,
+        ]);
+    }
 }

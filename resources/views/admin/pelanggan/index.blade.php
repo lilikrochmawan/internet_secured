@@ -431,6 +431,7 @@
                     <th>No</th>
                     <th>Kode</th>
                     <th>Nama Pelanggan</th>
+                    <th>PPPoE (User / Pass)</th>
                     <th>Branch / Sub</th>
                     <th>Alamat</th>
                     <th>No Telp</th>
@@ -442,10 +443,23 @@
             </thead>
             <tbody>
                 @forelse($pelanggan as $index => $p)
+                    @php
+                        $pppoeUser = $p->users->first();
+                    @endphp
                     <tr>
                         <td>{{ $index + 1 }}</td>
                         <td><span style="font-family: monospace; font-weight: 600; color:#4f46e5;">{{ $p->kode_pelanggan }}</span></td>
                         <td><strong>{{ $p->nama_pelanggan }}</strong></td>
+                        <td>
+                            @if($pppoeUser)
+                                <div style="font-family: monospace; font-size: 0.8rem; line-height: 1.4;">
+                                    <div><span style="color:#64748b;">U:</span> <strong style="color:#0f172a;">{{ $pppoeUser->username }}</strong></div>
+                                    <div><span style="color:#64748b;">P:</span> <span style="color:#334155;">{{ $pppoeUser->password }}</span></div>
+                                </div>
+                            @else
+                                <span style="font-size:0.8rem; color:#94a3b8; font-style:italic;">Belum diatur</span>
+                            @endif
+                        </td>
                         <td>
                             @if($p->branch)
                                 <span style="font-size:0.85rem; font-weight:600; color:#4f46e5;">{{ $p->branch->nama_branch }}</span>
@@ -476,7 +490,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="9" style="text-align: center; color: var(--text-gray); padding: 30px;">
+                        <td colspan="11" style="text-align: center; color: var(--text-gray); padding: 30px;">
                             Belum ada data pelanggan di database.
                         </td>
                     </tr>

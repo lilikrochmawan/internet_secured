@@ -980,10 +980,16 @@
                     </a>
                     <ul class="submenu">
                         @if(Auth::user()->hasMenuAccess('monitoring'))
-                            <li class="submenu-item {{ Str::startsWith($currRoute, 'admin.monitoring') ? 'active' : '' }}">
+                            <li class="submenu-item {{ Str::startsWith($currRoute, 'admin.monitoring') && $currRoute != 'admin.monitoring.buka_sementara' ? 'active' : '' }}">
                                 <a href="{{ route('admin.monitoring.index') }}">
                                     <i class="fa-solid fa-chart-line"></i>
                                     <span>Router Monitoring</span>
+                                </a>
+                            </li>
+                            <li class="submenu-item {{ $currRoute == 'admin.monitoring.buka_sementara' ? 'active' : '' }}">
+                                <a href="{{ route('admin.monitoring.buka_sementara') }}">
+                                    <i class="fa-solid fa-unlock-keyhole"></i>
+                                    <span>Buka Sementara</span>
                                 </a>
                             </li>
                         @endif

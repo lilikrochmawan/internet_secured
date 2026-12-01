@@ -497,6 +497,59 @@ class AdminOrderPemasanganController extends Controller
             }
         });
 
+        // Kirim WhatsApp berisi Username & Password PPPoE ke Teknisi yang ditugaskan, NOC, dan Administrator
+        try {
+            $paketInfo = Paket::find($paketId);
+            $paketNama = $paketInfo ? $paketInfo->nama_paket : '-';
+            $odpInfoWa = $odpId ? DB::table('tbl_odp')->where('id_odp', $odpId)->first() : null;
+            $odpNama = $odpInfoWa ? $odpInfoWa->nama_odp : '-';
+
+            $waMessage = "✅ *ORDER PEMASANGAN DI-ACC*\n\n"
+                       . "Pelanggan baru telah disetujui dan didaftarkan:\n"
+                       . "• *Nama Pelanggan:* {$order->nama}\n"
+                       . "• *Kode Pelanggan:* {$kode_pelanggan}\n"
+                       . "• *No. Telepon:* {$no_telp}\n"
+                       . "• *Paket:* {$paketNama}\n"
+                       . "• *ODP:* {$odpNama}\n"
+                       . "• *Alamat Pasang:* {$order->alamat_pemasangan}\n\n"
+                       . "🔐 *Akun PPPoE Pelanggan:*\n"
+                       . "• *Username PPPoE:* `{$username}`\n"
+                       . "• *Password PPPoE:* `{$password}`\n\n"
+                       . "Silakan gunakan kredensial di atas untuk konfigurasi perangkat pelanggan.";
+
+            $recipients = collect();
+
+            // 1. Teknisi yang ditugaskan
+            if (!empty($order->id_teknisi) && (int) $order->id_teknisi > 0) {
+                $assignedTeknisi = User::find($order->id_teknisi);
+                if ($assignedTeknisi && !empty($assignedTeknisi->phone_number)) {
+                    $recipients->push($assignedTeknisi);
+                }
+            }
+
+            // 2. NOC & Administrator
+            $nocAndAdmins = User::whereIn('level', ['noc', 'admin'])
+                ->whereNotNull('phone_number')
+                ->where('phone_number', '!=', '')
+                ->get();
+
+            $recipients = $recipients->merge($nocAndAdmins);
+
+            $sentPhones = [];
+            $waService = app(\App\Services\WhatsAppService::class);
+            foreach ($recipients as $recipient) {
+                $phone = trim((string) $recipient->phone_number);
+                $normalized = preg_replace('/\D+/', '', $phone);
+                if ($normalized === '' || isset($sentPhones[$normalized])) {
+                    continue;
+                }
+                $sentPhones[$normalized] = true;
+                $waService->sendMessage($phone, $waMessage);
+            }
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('ACC Order WA Notification Error: ' . $e->getMessage());
+        }
+
         return redirect()->route('admin.order_pemasangan.index')->with('success', 'Order berhasil disetujui (ACC) dan data pelanggan telah terdaftar!');
     }
 

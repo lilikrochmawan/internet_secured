@@ -64,6 +64,8 @@ class AdminDashboardController extends Controller
         $terisolirCount = 0;
         $nonaktifCount = 0;
         $aktifCount = 0;
+        $liveBlockedClientIds = [];
+        $mikrotikConnected = false;
 
         $mikrotiks = DB::table('tbl_mikrotik')->get();
         if ($mikrotiks->isNotEmpty() && $totalPelanggan > 0) {
@@ -71,7 +73,11 @@ class AdminDashboardController extends Controller
 
             $pelanggans = Pelanggan::with(['users'])->whereIn('id_pelanggan', $allowedPelangganIds)->get();
             $pelangganMap = [];
+            $ipToPelangganId = [];
             foreach ($pelanggans as $p) {
+                if (!empty($p->ip_address)) {
+                    $ipToPelangganId[$p->ip_address] = $p->id_pelanggan;
+                }
                 foreach ($p->users as $u) {
                     $pelangganMap[strtolower($u->username)] = $p;
                 }
@@ -87,6 +93,7 @@ class AdminDashboardController extends Controller
                 $API->delay = 0;
                 
                 if ($API->connect($mikrotik->ip, $mikrotik->username, $mikrotik->password)) {
+                    $mikrotikConnected = true;
                     $pppSecrets = $API->comm("/ppp/secret/print", [
                         ".proplist" => "name,remote-address,disabled,profile"
                     ]) ?: [];
@@ -102,6 +109,9 @@ class AdminDashboardController extends Controller
                         if (isset($list['address']) && isset($db_ips_map[$list['address']])) {
                             if (isset($list['comment']) && strpos($list['comment'], 'Blokir Bulanan ') === 0) {
                                 $isolirList[] = $list['address'];
+                                if (isset($ipToPelangganId[$list['address']])) {
+                                    $liveBlockedClientIds[] = $ipToPelangganId[$list['address']];
+                                }
                             }
                         }
                     }
@@ -126,10 +136,11 @@ class AdminDashboardController extends Controller
                         $ipActive = $ac ? ($ac['address'] ?? "") : "";
 
                         $ipAddress = $ipActive !== "" ? $ipActive : ($secret['remote-address'] ?? '-');
-                        $isIsolir = (in_array($ipAddress, $isolirList) && $ipAddress != "") || $profile === 'pppoe-isolir';
+                        $isIsolir = (in_array($ipAddress, $isolirList) && $ipAddress != "") || $profile === 'pppoe-isolir' || $disabled === 'true';
 
                         if ($isIsolir) {
                             $terisolirCount++;
+                            $liveBlockedClientIds[] = $pelangganMap[$username]->id_pelanggan;
                         } elseif ($isActive && $disabled !== 'true') {
                             $aktifCount++;
                         } else {
@@ -143,16 +154,12 @@ class AdminDashboardController extends Controller
             $aktifCount = $totalPelanggan;
         }
 
-        $bukaSementaraCount = Tagihan::where(function($q) {
-                $q->whereNull('status_bayar')->orWhereIn('status_bayar', [0, '0', 'belum', '']);
-            })
-            ->where('jatuh_tempo', '<', Carbon::now())
-            ->where(function($q) {
-                $q->whereNull('blokir_status')->orWhere('blokir_status', '!=', 1);
-            })
-            ->whereIn('id_pelanggan', $allowedPelangganIds)
-            ->distinct('id_pelanggan')
-            ->count('id_pelanggan');
+        $bukaSementaraCount = app(\App\Services\TagihanService::class)
+            ->getBukaSementaraTagihans(
+                $allowedPelangganIds,
+                $mikrotikConnected ? array_values(array_unique($liveBlockedClientIds)) : null
+            )
+            ->count();
 
         // 2.a. Status Pembayaran
         $regularBelumBayar = Tagihan::where(function($q) {

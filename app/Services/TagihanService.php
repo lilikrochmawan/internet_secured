@@ -184,4 +184,86 @@ class TagihanService
             ->filter(fn($item) => $item['amount'] > 0)
             ->values();
     }
+
+    /**
+     * Ambil daftar tagihan pelanggan yang berstatus "Buka Sementara"
+     * (belum bayar bulan ini/lalu, belum melunasi bulan berjalan, sudah lewat jatuh tempo, dan tidak terblokir).
+     */
+    public function getBukaSementaraTagihans(array $allowedPelangganIds, ?array $liveBlockedClientIds = null): Collection
+    {
+        if ($allowedPelangganIds === []) {
+            return collect();
+        }
+
+        $now = Carbon::now();
+        $currentPeriod = $now->copy()->format('mY');
+        $lastMonthPeriod = $now->copy()->startOfMonth()->subMonth()->format('mY');
+
+        // Pelanggan yang sudah bayar tagihan reguler bulan ini tidak dihitung Buka Sementara
+        $paidCurrentMonthIds = Tagihan::whereIn('id_pelanggan', $allowedPelangganIds)
+            ->where('bulan_tahun', $currentPeriod)
+            ->where(function (Builder $q) {
+                $q->whereNull('manual_invoice')->orWhere('manual_invoice', 0);
+            })
+            ->whereIn('status_bayar', [1, 2, '1', '2'])
+            ->pluck('id_pelanggan')
+            ->unique()
+            ->flip()
+            ->all();
+
+        // Jika live Mikrotik tidak tersedia, fallback ke blokir_status = 1 di DB
+        $blockedIdsMap = $liveBlockedClientIds !== null
+            ? array_flip($liveBlockedClientIds)
+            : Tagihan::whereIn('id_pelanggan', $allowedPelangganIds)
+                ->whereIn('bulan_tahun', [$currentPeriod, $lastMonthPeriod])
+                ->where('blokir_status', 1)
+                ->pluck('id_pelanggan')
+                ->unique()
+                ->flip()
+                ->all();
+
+        $candidates = Tagihan::with(['pelanggan.paketDetail', 'pelanggan.users'])
+            ->whereIn('id_pelanggan', $allowedPelangganIds)
+            ->whereIn('bulan_tahun', [$currentPeriod, $lastMonthPeriod])
+            ->where(function (Builder $q) {
+                $q->whereNull('manual_invoice')->orWhere('manual_invoice', 0);
+            })
+            ->where(function (Builder $q) {
+                $q->whereNull('status_bayar')->orWhereIn('status_bayar', [0, '0', 'belum', '']);
+            })
+            ->where(function (Builder $q) {
+                $q->whereNull('blokir_status')->orWhere('blokir_status', '!=', 1);
+            })
+            ->orderBy('jatuh_tempo', 'asc')
+            ->get();
+
+        return $candidates->filter(function (Tagihan $tx) use ($now, $paidCurrentMonthIds, $blockedIdsMap) {
+            $pid = $tx->id_pelanggan;
+            if (!$pid || isset($paidCurrentMonthIds[$pid]) || isset($blockedIdsMap[$pid])) {
+                return false;
+            }
+
+            $dueDate = null;
+            if (!empty($tx->jatuh_tempo)) {
+                try {
+                    $dueDate = Carbon::parse($tx->jatuh_tempo);
+                } catch (\Throwable $e) {
+                    $dueDate = null;
+                }
+            } elseif ($tx->pelanggan && !empty($tx->pelanggan->jatuh_tempo) && is_string($tx->bulan_tahun) && strlen($tx->bulan_tahun) === 6) {
+                $day = date('d', strtotime($tx->pelanggan->jatuh_tempo));
+                $month = substr($tx->bulan_tahun, 0, 2);
+                $year = substr($tx->bulan_tahun, 2);
+                try {
+                    $dueDate = Carbon::createFromFormat('Y-m-d H:i:s', "$year-$month-$day 23:59:00");
+                } catch (\Throwable $e) {
+                    $dueDate = null;
+                }
+            }
+
+            return $dueDate !== null && $dueDate->lt($now);
+        })
+        ->unique('id_pelanggan')
+        ->values();
+    }
 }
