@@ -373,6 +373,58 @@ class AdminPelangganController extends Controller
         }
     }
 
+    /**
+     * Hitung nominal tagihan paket beserta PPN sesuai pengaturan tb_profile.
+     */
+    private function calculatePaketBillAmount(int $paketId): float
+    {
+        $settings = DB::table('tb_profile')->first();
+        $ppn_aktif = (($settings->tax_ppn_status ?? 'tidak') === 'aktif') && (($settings->tax_ppn_charged ?? 'ya') === 'ya');
+        $global_ppn_rate = (double) ($settings->tax_ppn_rate ?? 11.00) / 100;
+
+        $paket = Paket::find($paketId);
+        $harga_paket = $paket ? (float) $paket->harga : 0.0;
+        $ppn_rate = $paket ? (float) $paket->ppn : 0.0;
+
+        if ($ppn_rate <= 0) {
+            $ppn_rate = $global_ppn_rate;
+        } elseif ($ppn_rate > 1) {
+            $ppn_rate = $ppn_rate / 100;
+        }
+
+        if ($ppn_aktif) {
+            return $harga_paket + ($harga_paket * $ppn_rate);
+        }
+
+        return $harga_paket;
+    }
+
+    /**
+     * Cek apakah pelanggan sudah melakukan pembayaran tagihan reguler bulan ini.
+     */
+    public function checkPaidCurrentMonth(Request $request)
+    {
+        $id = (int) $request->input('id_pelanggan', 0);
+        $currentMonth = date('mY');
+
+        $paidTagihan = DB::table('tb_tagihan')
+            ->where('id_pelanggan', $id)
+            ->where('bulan_tahun', $currentMonth)
+            ->where('status_bayar', 1)
+            ->where(function ($q) {
+                $q->where('manual_invoice', 0)
+                  ->orWhereNull('manual_invoice');
+            })
+            ->first();
+
+        return response()->json([
+            'paid' => (bool) $paidTagihan,
+            'bulan_tahun' => $currentMonth,
+            'jml_bayar' => $paidTagihan ? (float) $paidTagihan->jml_bayar : 0,
+            'jml_bayar_formatted' => $paidTagihan ? 'Rp ' . number_format((float) $paidTagihan->jml_bayar, 0, ',', '.') : 'Rp 0',
+        ]);
+    }
+
     public function update(Request $request)
     {
         $request->validate([
@@ -408,9 +460,12 @@ class AdminPelangganController extends Controller
         try {
             $mikrotikMessage = '';
 
+            $adjustPaidTagihan = $request->input('adjust_paid_tagihan') == '1';
+
             DB::transaction(function() use (
                 $id, $nik, $nama, $alamat, $no_telp, $paketId, $ip_address, $mapping, $perangkatId,
-                $odpId, $id_mikrotik, $id_branch, $id_sub_branch, $new_jatuh_tempo, $pelanggan, &$mikrotikMessage
+                $odpId, $id_mikrotik, $id_branch, $id_sub_branch, $new_jatuh_tempo, $pelanggan,
+                $adjustPaidTagihan, &$mikrotikMessage
             ) {
                 // Update tb_pelanggan
                 DB::table('tb_pelanggan')->where('id_pelanggan', $id)->update([
@@ -513,8 +568,10 @@ class AdminPelangganController extends Controller
                         }
                     }
 
-                    // Adjust unpaid monthly bill/invoice for the current month
+                    // Adjust monthly bill/invoice for the current month
                     $currentMonth = date('mY');
+                    $newJmlBayar = $this->calculatePaketBillAmount((int) $paketId);
+
                     $unpaidTagihan = DB::table('tb_tagihan')
                         ->where('id_pelanggan', $id)
                         ->where('bulan_tahun', $currentMonth)
@@ -529,32 +586,77 @@ class AdminPelangganController extends Controller
                         ->first();
 
                     if ($unpaidTagihan) {
-                        // Calculate new bill amount (taking into account the PPN settings from tb_profile)
-                        $settings = DB::table('tb_profile')->first();
-                        $ppn_aktif = (($settings->tax_ppn_status ?? 'tidak') === 'aktif') && (($settings->tax_ppn_charged ?? 'ya') === 'ya');
-                        $global_ppn_rate = (double)($settings->tax_ppn_rate ?? 11.00) / 100;
-
-                        $newPaket = Paket::find($paketId);
-                        $harga_paket = $newPaket ? $newPaket->harga : 0;
-                        $ppn_rate = $newPaket ? $newPaket->ppn : 0;
-
-                        if ($ppn_rate <= 0) {
-                            $ppn_rate = $global_ppn_rate;
-                        } else if ($ppn_rate > 1) {
-                            $ppn_rate = $ppn_rate / 100;
-                        }
-
-                        if ($ppn_aktif) {
-                            $newJmlBayar = $harga_paket + ($harga_paket * $ppn_rate);
-                        } else {
-                            $newJmlBayar = $harga_paket;
-                        }
-
                         DB::table('tb_tagihan')
                             ->where('id_tagihan', $unpaidTagihan->id_tagihan)
                             ->update(['jml_bayar' => $newJmlBayar]);
 
                         $mikrotikMessage .= ' Tagihan bulan ini yang belum terbayar juga telah disesuaikan dengan nominal paket baru.';
+                    } elseif ($adjustPaidTagihan) {
+                        $paidTagihan = DB::table('tb_tagihan')
+                            ->where('id_pelanggan', $id)
+                            ->where('bulan_tahun', $currentMonth)
+                            ->where('status_bayar', 1)
+                            ->where(function ($q) {
+                                $q->where('manual_invoice', 0)
+                                  ->orWhereNull('manual_invoice');
+                            })
+                            ->first();
+
+                        if ($paidTagihan) {
+                            $oldJmlBayar = (float) ($paidTagihan->jml_bayar ?? 0);
+
+                            $tagihanUpdate = ['jml_bayar' => $newJmlBayar];
+                            if ($paidTagihan->terbayar !== null && (float) $paidTagihan->terbayar > 0) {
+                                $tagihanUpdate['terbayar'] = $newJmlBayar;
+                            }
+
+                            DB::table('tb_tagihan')
+                                ->where('id_tagihan', $paidTagihan->id_tagihan)
+                                ->update($tagihanUpdate);
+
+                            // Sesuaikan juga Buku Kas (tb_kas) agar tidak ada selisih
+                            $newPaket = Paket::find($paketId);
+                            $namaPaketBaru = $newPaket ? $newPaket->nama_paket : '';
+                            $kasRow = DB::table('tb_kas')
+                                ->where('id_tagihan', $paidTagihan->id_tagihan)
+                                ->orderBy('id_kas', 'asc')
+                                ->first();
+
+                            if ($kasRow) {
+                                $isSaldoKas = ((int) ($kasRow->is_saldo ?? 0) === 1) || (($kasRow->jenis_kas ?? '') === 'saldo');
+                                $newKet = ($isSaldoKas ? '[SALDO] ' : '') . "Pembayaran Internet AN. " . $nama . ", Paket " . $namaPaketBaru;
+
+                                $kasUpdate = [
+                                    'penerimaan' => $newJmlBayar,
+                                    'keterangan' => $newKet,
+                                ];
+                                if ($isSaldoKas) {
+                                    $kasUpdate['bayar_saldo'] = $newJmlBayar;
+                                }
+
+                                DB::table('tb_kas')
+                                    ->where('id_kas', $kasRow->id_kas)
+                                    ->update($kasUpdate);
+                            } else {
+                                DB::table('tb_kas')->insert([
+                                    'tgl_kas' => $paidTagihan->waktu_bayar ? date('Y-m-d', strtotime($paidTagihan->waktu_bayar)) : date('Y-m-d'),
+                                    'keterangan' => "Pembayaran Internet AN. " . $nama . ", Paket " . $namaPaketBaru,
+                                    'penerimaan' => $newJmlBayar,
+                                    'bayar_saldo' => 0,
+                                    'is_saldo' => 0,
+                                    'jenis_kas' => 'tagihan',
+                                    'id_tagihan' => $paidTagihan->id_tagihan,
+                                    'status' => 1,
+                                ]);
+                            }
+
+                            \Illuminate\Support\Facades\Log::info(
+                                "Staff [" . (auth()->user()->nama_user ?? 'Unknown') . "] MENYESUAIKAN tagihan LUNAS bulan [{$currentMonth}] & Buku Kas (tb_kas) untuk pelanggan [{$nama}] (kode: {$pelanggan->kode_pelanggan}) dari Rp "
+                                . number_format($oldJmlBayar, 0, ',', '.') . " menjadi Rp " . number_format($newJmlBayar, 0, ',', '.') . "."
+                            );
+
+                            $mikrotikMessage .= ' Tagihan bulan ini (sudah lunas) & Buku Kas telah disesuaikan dengan nominal paket baru.';
+                        }
                     }
                 }
             });

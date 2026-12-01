@@ -12,6 +12,11 @@ class AdminKasController extends Controller
     public function index(Request $request)
     {
         $filter_tipe_kas = $request->get('filter_tipe_kas', 'semua');
+        $search = trim((string) $request->get('search', ''));
+        $perPage = (int) $request->get('per_page', 10);
+        if (!in_array($perPage, [10, 25, 50, 100], true)) {
+            $perPage = 10;
+        }
 
         $kasQuery = DB::table('tb_kas')
             ->leftJoin('tb_tagihan', 'tb_tagihan.id_tagihan', '=', 'tb_kas.id_tagihan')
@@ -26,19 +31,31 @@ class AdminKasController extends Controller
             $kasQuery->where('tb_kas.is_saldo', 1);
         }
 
-        $kas = $kasQuery->get();
+        if ($search !== '') {
+            $kasQuery->where(function ($q) use ($search) {
+                $q->where('tb_kas.keterangan', 'like', '%' . $search . '%')
+                  ->orWhere('tb_kas.tgl_kas', 'like', '%' . $search . '%');
+            });
+        }
 
-        // Pemisahan Akuntansi Buku Kas:
+        $kas = $kasQuery->paginate($perPage)->withQueryString();
+
+        // Pemisahan Akuntansi Buku Kas (gabung 4 query SUM menjadi 1 query agregat):
+        $kasAgg = DB::table('tb_kas')->selectRaw("
+            COALESCE(SUM(CASE WHEN is_saldo IS NULL OR is_saldo = 0 THEN penerimaan ELSE 0 END), 0) AS total_masuk_riil,
+            COALESCE(SUM(CASE WHEN is_saldo = 1 THEN penerimaan ELSE 0 END), 0) AS total_bayar_saldo,
+            COALESCE(SUM(pengeluaran), 0) AS total_keluar,
+            COALESCE(SUM(penerimaan), 0) AS total_masuk
+        ")->first();
+
         // 1. Kas Riil Masuk (Uang Fisik di Laci & Rekening Bank)
-        $total_masuk_riil = DB::table('tb_kas')->where(function($q) {
-            $q->whereNull('is_saldo')->orWhere('is_saldo', 0);
-        })->sum('penerimaan') ?? 0;
+        $total_masuk_riil = (float) ($kasAgg->total_masuk_riil ?? 0);
 
         // 2. Realisasi Pembayaran Tagihan menggunakan Saldo Pelanggan (Internal settlement, bukan kas masuk baru)
-        $total_bayar_saldo = DB::table('tb_kas')->where('is_saldo', 1)->sum('penerimaan') ?? 0;
+        $total_bayar_saldo = (float) ($kasAgg->total_bayar_saldo ?? 0);
 
         // 3. Kas Keluar (Beban operasional / pengeluaran fisik)
-        $total_keluar = DB::table('tb_kas')->sum('pengeluaran') ?? 0;
+        $total_keluar = (float) ($kasAgg->total_keluar ?? 0);
 
         // 4. Saldo Kas Riil Bersih (Kas Masuk Riil - Kas Keluar)
         $saldo_kas_riil = $total_masuk_riil - $total_keluar;
@@ -47,7 +64,7 @@ class AdminKasController extends Controller
         $total_saldo_pelanggan = DB::table('tb_pelanggan')->sum('saldo') ?? 0;
 
         // Total gabungan untuk kompatibilitas tampilan lama
-        $total_masuk = DB::table('tb_kas')->sum('penerimaan') ?? 0;
+        $total_masuk = (float) ($kasAgg->total_masuk ?? 0);
         $saldo = $saldo_kas_riil;
 
         // User selected month & year filter
@@ -55,15 +72,17 @@ class AdminKasController extends Controller
         $selectedMonth = $request->get('filter_bulan', Carbon::now()->month);
         $selectedDate = Carbon::createFromDate((int)$selectedYear, (int)$selectedMonth, 1);
 
+        $currStart = $selectedDate->copy()->startOfMonth()->toDateString();
+        $currEnd = $selectedDate->copy()->endOfMonth()->toDateString();
         $pemasukan_bulan_ini = DB::table('tb_kas')
-            ->whereMonth('tgl_kas', $selectedDate->month)
-            ->whereYear('tgl_kas', $selectedDate->year)
+            ->whereBetween('tgl_kas', [$currStart, $currEnd])
             ->sum('penerimaan') ?? 0;
 
         $lastMonth = $selectedDate->copy()->subMonth();
+        $lastStart = $lastMonth->copy()->startOfMonth()->toDateString();
+        $lastEnd = $lastMonth->copy()->endOfMonth()->toDateString();
         $pemasukan_bulan_lalu = DB::table('tb_kas')
-            ->whereMonth('tgl_kas', $lastMonth->month)
-            ->whereYear('tgl_kas', $lastMonth->year)
+            ->whereBetween('tgl_kas', [$lastStart, $lastEnd])
             ->sum('penerimaan') ?? 0;
 
         // Fetch tax settings from tb_profile
@@ -137,7 +156,7 @@ class AdminKasController extends Controller
             'allDpp', 'allPpn', 'allBhp', 'allUso', 'allTotalTax',
             'monthDpp', 'monthPpn', 'monthBhp', 'monthUso', 'monthTotalTax',
             'lastMonthDpp', 'lastMonthPpn', 'lastMonthBhp', 'lastMonthUso', 'lastMonthTotalTax', 'lastMonth',
-            'selectedMonth', 'selectedYear', 'selectedDate'
+            'selectedMonth', 'selectedYear', 'selectedDate', 'search', 'perPage'
         ));
     }
 

@@ -744,10 +744,7 @@
                             <div style="display: flex; gap: 6px; justify-content: center; flex-wrap: wrap;">
                                 @if($tx->status_bayar != 1)
                                     @php
-                                        $hasPiutang = false;
-                                        if ($tx->id_pelanggan) {
-                                            $hasPiutang = App\Models\Tagihan::where('id_pelanggan', $tx->id_pelanggan)->where('status_bayar', 2)->exists();
-                                        }
+                                        $hasPiutang = isset($piutangPelangganIds[$tx->id_pelanggan]);
                                         $confirmMsg = $hasPiutang ? 'PERHATIAN: Pelanggan ini masih memiliki tunggakan PIUTANG!\n\nCatat pembayaran tagihan manual untuk pelanggan ini?' : 'Catat pembayaran tagihan manual untuk pelanggan ini?';
                                     @endphp
                                     <!-- Aksi Pembayaran Manual -->

@@ -516,33 +516,36 @@
 
     <!-- Search and Row Limiter -->
     <div style="display:flex; justify-content:space-between; align-items:center; margin-top: 10px; margin-bottom:16px; flex-wrap:wrap; gap:12px;">
-        <div>
-            <form method="GET" action="{{ route('admin.kas.index') }}" style="display:flex; align-items:center; gap:8px; margin:0;">
-                <input type="hidden" name="filter_bulan" value="{{ $selectedMonth }}">
-                <input type="hidden" name="filter_tahun" value="{{ $selectedYear }}">
+        <form method="GET" action="{{ route('admin.kas.index') }}" style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; width:100%; margin:0;">
+            <input type="hidden" name="filter_bulan" value="{{ $selectedMonth }}">
+            <input type="hidden" name="filter_tahun" value="{{ $selectedYear }}">
+            <div style="display:flex; align-items:center; gap:8px;">
                 <span style="font-size:0.85rem; font-weight:600; color:var(--text-gray);"><i class="fa-solid fa-filter"></i> Filter Kas:</span>
                 <select name="filter_tipe_kas" class="form-control" onchange="this.form.submit()" style="padding:4px 10px; height:40px; border-radius:10px; font-size:0.85rem; width:auto; font-weight:600; background:white; cursor:pointer;">
                     <option value="semua" {{ ($filter_tipe_kas ?? 'semua') === 'semua' ? 'selected' : '' }}>Semua Transaksi</option>
                     <option value="kas_riil" {{ ($filter_tipe_kas ?? '') === 'kas_riil' ? 'selected' : '' }}>Kas Riil Saja (Fisik/Bank)</option>
                     <option value="saldo" {{ ($filter_tipe_kas ?? '') === 'saldo' ? 'selected' : '' }}>Realisasi Dibayar Saldo Saja</option>
                 </select>
-            </form>
-        </div>
-        <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
-            <div style="display: flex; align-items: center; gap: 8px;">
-                <span style="font-size: 0.85rem; font-weight: 600; color: var(--text-gray);">Tampilkan:</span>
-                <select id="tableLimit" class="form-control" style="padding: 4px 8px; height: 40px; border-radius: 10px; font-size: 0.85rem; width: auto; margin: 0;">
-                    <option value="10" selected>10 Baris</option>
-                    <option value="25">25 Baris</option>
-                    <option value="50">50 Baris</option>
-                    <option value="100">100 Baris</option>
-                </select>
             </div>
-            <div style="position:relative; min-width:220px;">
-                <i class="fa-solid fa-magnifying-glass" style="position:absolute; left:14px; top:50%; transform:translateY(-50%); color:var(--text-gray); font-size:0.9rem;"></i>
-                <input type="text" id="tableSearch" class="form-control" placeholder="Cari keterangan..." style="padding-left:36px; height:40px; border-radius:10px; width:100%;">
+            <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <span style="font-size: 0.85rem; font-weight: 600; color: var(--text-gray);">Tampilkan:</span>
+                    <select name="per_page" class="form-control" onchange="this.form.submit()" style="padding: 4px 8px; height: 40px; border-radius: 10px; font-size: 0.85rem; width: auto; margin: 0;">
+                        <option value="10" {{ ($perPage ?? 10) == 10 ? 'selected' : '' }}>10 Baris</option>
+                        <option value="25" {{ ($perPage ?? 10) == 25 ? 'selected' : '' }}>25 Baris</option>
+                        <option value="50" {{ ($perPage ?? 10) == 50 ? 'selected' : '' }}>50 Baris</option>
+                        <option value="100" {{ ($perPage ?? 10) == 100 ? 'selected' : '' }}>100 Baris</option>
+                    </select>
+                </div>
+                <div style="display:flex; align-items:center; gap:6px;">
+                    <div style="position:relative; min-width:220px;">
+                        <i class="fa-solid fa-magnifying-glass" style="position:absolute; left:14px; top:50%; transform:translateY(-50%); color:var(--text-gray); font-size:0.9rem;"></i>
+                        <input type="text" name="search" value="{{ $search ?? '' }}" class="form-control" placeholder="Cari keterangan..." style="padding-left:36px; height:40px; border-radius:10px; width:100%;">
+                    </div>
+                    <button type="submit" class="btn btn-primary" style="height:40px; padding:0 14px; border-radius:10px;">Cari</button>
+                </div>
             </div>
-        </div>
+        </form>
     </div>
 
     <div class="table-container">
@@ -566,7 +569,7 @@
                         $isTopup = (($k->jenis_kas ?? '') === 'topup');
                     @endphp
                     <tr style="{{ $isSaldo ? 'background-color: #faf5ff;' : '' }}">
-                        <td>{{ $index + 1 }}</td>
+                        <td>{{ ($kas->firstItem() ?? 1) + $index }}</td>
                         <td>
                             {{ Carbon\Carbon::parse($k->tgl_kas)->translatedFormat('d F Y') }}
                             @if(!empty($k->waktu_bayar))
@@ -650,7 +653,34 @@
             </tbody>
         </table>
     </div>
-    <div id="kasPagination"></div>
+    <div id="kasPagination" style="display:flex; justify-content:space-between; align-items:center; margin-top:16px; flex-wrap:wrap; gap:10px; font-size:0.85rem; color:var(--text-gray);">
+        <div>
+            @if($kas->total() > 0)
+                Menampilkan <strong>{{ $kas->firstItem() }}</strong> - <strong>{{ $kas->lastItem() }}</strong> dari <strong>{{ number_format($kas->total(), 0, ',', '.') }}</strong> transaksi
+            @else
+                Menampilkan 0 transaksi
+            @endif
+        </div>
+        @if($kas->hasPages())
+            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                @if($kas->onFirstPage())
+                    <span class="btn btn-secondary" style="opacity:0.5; cursor:not-allowed; padding:6px 12px;">&laquo; Prev</span>
+                @else
+                    <a href="{{ $kas->previousPageUrl() }}" class="btn btn-secondary" style="padding:6px 12px; text-decoration:none;">&laquo; Prev</a>
+                @endif
+
+                <span style="padding:6px 10px; font-weight:600; color:var(--text-dark);">
+                    Halaman {{ $kas->currentPage() }} / {{ $kas->lastPage() }}
+                </span>
+
+                @if($kas->hasMorePages())
+                    <a href="{{ $kas->nextPageUrl() }}" class="btn btn-secondary" style="padding:6px 12px; text-decoration:none;">Next &raquo;</a>
+                @else
+                    <span class="btn btn-secondary" style="opacity:0.5; cursor:not-allowed; padding:6px 12px;">Next &raquo;</span>
+                @endif
+            </div>
+        @endif
+    </div>
 </div>
 
 <!-- Modal Tambah Kas -->
@@ -761,7 +791,6 @@
 @section('scripts')
 <script>
     document.addEventListener("DOMContentLoaded", function () {
-        setupTablePagination("#kasTable", "#kasPagination", "#tableLimit", "#tableSearch");
         toggleReportFilters();
     });
 

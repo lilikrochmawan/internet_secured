@@ -22,7 +22,9 @@ class AdminTransaksiController extends Controller
         $selectedYear = $request->get('tahun');
         $selectedPelangganId = $request->get('id_pelanggan');
 
-        $query = Tagihan::with(['pelanggan'])->whereIn('id_pelanggan', Pelanggan::allowedForUser()->pluck('id_pelanggan'));
+        $allowedPelangganIds = Pelanggan::allowedForUser()->pluck('id_pelanggan')->toArray();
+
+        $query = Tagihan::with(['pelanggan'])->whereIn('id_pelanggan', $allowedPelangganIds);
 
         if (!empty($selectedYear)) {
             if (!empty($selectedMonth)) {
@@ -71,7 +73,19 @@ class AdminTransaksiController extends Controller
         $tagihan = $query->orderByRaw('CASE WHEN status_bayar = 1 THEN 1 ELSE 0 END ASC')
             ->orderBy('id_tagihan', 'desc')
             ->get();
-        $pelanggan = Pelanggan::with(['paketDetail'])->allowedForUser()->orderBy('nama_pelanggan')->get();
+        $pelanggan = Pelanggan::with(['paketDetail'])
+            ->whereIn('id_pelanggan', $allowedPelangganIds)
+            ->orderBy('nama_pelanggan')
+            ->get(['id_pelanggan', 'kode_pelanggan', 'nama_pelanggan', 'no_telp', 'paket']);
+
+        // Preload ID pelanggan yang memiliki piutang (status_bayar = 2) dalam 1 query untuk mencegah N+1 di view
+        $piutangPelangganIds = DB::table('tb_tagihan')
+            ->whereIn('id_pelanggan', $allowedPelangganIds)
+            ->where('status_bayar', 2)
+            ->pluck('id_pelanggan')
+            ->unique()
+            ->flip()
+            ->all();
 
         $totalCount = $tagihan->count();
         $totalAmount = $tagihan->sum('jml_bayar');
@@ -110,7 +124,7 @@ class AdminTransaksiController extends Controller
         $todayStart = Carbon::today()->startOfDay()->format('Y-m-d H:i:s');
         $todayEnd = Carbon::today()->endOfDay()->format('Y-m-d H:i:s');
         
-        $todayPaymentsQuery = Tagihan::whereIn('id_pelanggan', Pelanggan::allowedForUser()->pluck('id_pelanggan'))
+        $todayPaymentsQuery = Tagihan::whereIn('id_pelanggan', $allowedPelangganIds)
             ->where('status_bayar', 1)
             ->whereBetween('waktu_bayar', [$todayStart, $todayEnd]);
 
@@ -135,68 +149,84 @@ class AdminTransaksiController extends Controller
             ->unique()
             ->toArray();
 
-        // 2. Ambil status live dari Mikrotik agar lebih akurat
-        $blockedUsernames = [];
-        $blockedIps = [];
-        $routerSuccess = false;
+        // 2. Ambil status live dari Mikrotik (di-cache 60 detik agar tidak lemot saat 1000+ pelanggan)
+        $cacheKey = 'transaksi_mikrotik_blocked_ids';
+        if ($request->boolean('refresh_mikrotik')) {
+            \Illuminate\Support\Facades\Cache::forget($cacheKey);
+        }
 
-        try {
-            require_once base_path('include/routeros_api.php');
-            $miks = DB::table('tbl_mikrotik')->get();
-            foreach ($miks as $m) {
-                $API = new \RouterosAPI();
-                $API->timeout = 1;
-                $API->attempts = 1;
-                $API->delay = 0;
-                
-                if ($API->connect($m->ip, $m->username, $m->password)) {
-                    $routerSuccess = true;
-                    
-                    // Cek pelanggan PPPoE yang terisolir
-                    $secrets = $API->comm('/ppp/secret/print');
-                    if (is_array($secrets)) {
-                        foreach ($secrets as $s) {
-                            if (str_contains(strtolower($s['profile'] ?? ''), 'isolir') || ($s['disabled'] ?? 'false') === 'true') {
-                                $blockedUsernames[] = $s['name'];
+        $mikrotikLiveResult = \Illuminate\Support\Facades\Cache::remember($cacheKey, 60, function () {
+            $blockedUsernames = [];
+            $blockedIps = [];
+            $routerSuccess = false;
+
+            try {
+                require_once base_path('include/routeros_api.php');
+                $miks = DB::table('tbl_mikrotik')->get();
+                foreach ($miks as $m) {
+                    $API = new \RouterosAPI();
+                    $API->timeout = 1;
+                    $API->attempts = 1;
+                    $API->delay = 0;
+
+                    if ($API->connect($m->ip, $m->username, $m->password)) {
+                        $routerSuccess = true;
+
+                        // Cek pelanggan PPPoE yang terisolir (ambil properti seperlunya saja)
+                        $secrets = $API->comm('/ppp/secret/print', [
+                            '.proplist' => 'name,profile,disabled',
+                        ]);
+                        if (is_array($secrets)) {
+                            foreach ($secrets as $s) {
+                                if (str_contains(strtolower($s['profile'] ?? ''), 'isolir') || ($s['disabled'] ?? 'false') === 'true') {
+                                    $blockedUsernames[] = $s['name'];
+                                }
                             }
                         }
-                    }
 
-                    // Cek pelanggan Statik yang terblokir di firewall
-                    $addressList = $API->comm('/ip/firewall/address-list/print');
-                    if (is_array($addressList)) {
-                        foreach ($addressList as $list) {
-                            $comment = strtolower($list['comment'] ?? '');
-                            if (str_contains($comment, 'blokir')) {
-                                $blockedIps[] = $list['address'] ?? '';
+                        // Cek pelanggan Statik yang terblokir di firewall
+                        $addressList = $API->comm('/ip/firewall/address-list/print', [
+                            '.proplist' => 'address,comment',
+                        ]);
+                        if (is_array($addressList)) {
+                            foreach ($addressList as $list) {
+                                $comment = strtolower($list['comment'] ?? '');
+                                if (str_contains($comment, 'blokir')) {
+                                    $blockedIps[] = $list['address'] ?? '';
+                                }
                             }
                         }
+
+                        $API->disconnect();
                     }
-                    
-                    $API->disconnect();
                 }
-            }
-        } catch (\Exception $e) {}
+            } catch (\Exception $e) {}
 
-        if ($routerSuccess) {
-            // Jika router bisa diakses, gunakan data live dari router
-            $blockedClientIdsFromMikrotik = DB::table('tb_user')
+            if (!$routerSuccess) {
+                return ['success' => false, 'ids' => []];
+            }
+
+            $blockedClientIdsFromMikrotik = empty($blockedUsernames) ? [] : DB::table('tb_user')
                 ->whereIn('username', $blockedUsernames)
                 ->pluck('id_pelanggan')
                 ->toArray();
-                
-            $blockedClientIdsFromIp = DB::table('tb_pelanggan')
+
+            $blockedClientIdsFromIp = empty($blockedIps) ? [] : DB::table('tb_pelanggan')
                 ->whereIn('ip_address', $blockedIps)
                 ->pluck('id_pelanggan')
                 ->toArray();
-                
-            $blockedClientIds = array_unique(array_merge($blockedClientIdsFromMikrotik, $blockedClientIdsFromIp));
-            
-            // Opsional: perbaiki tb_tagihan otomatis jika sinkronisasi berbeda
-            // Namun agar tidak memberatkan DB secara terus menerus pada fungsi view,
-            // kita gunakan array hasil live check ini untuk tampilan index.
+
+            return [
+                'success' => true,
+                'ids' => array_values(array_unique(array_merge($blockedClientIdsFromMikrotik, $blockedClientIdsFromIp))),
+            ];
+        });
+
+        if (!empty($mikrotikLiveResult['success'])) {
+            $blockedClientIds = $mikrotikLiveResult['ids'];
         } else {
             // Fallback ke database jika mikrotik mati/offline
+            \Illuminate\Support\Facades\Cache::forget($cacheKey);
             $blockedClientIds = $blockedClientIdsDB;
         }
 
@@ -204,7 +234,7 @@ class AdminTransaksiController extends Controller
             'tagihan', 'search', 'status', 'pelanggan', 'selectedMonth', 'selectedYear',
             'totalCount', 'totalAmount', 'paidCount', 'paidAmount', 'unpaidCount', 'unpaidAmount',
             'paidViaSaldoAmount', 'paidViaNonSaldoAmount', 'paidViaSaldoCount', 'paidViaNonSaldoCount',
-            'todayPaidCount', 'todayPaidAmount', 'blockedClientIds'
+            'todayPaidCount', 'todayPaidAmount', 'blockedClientIds', 'piutangPelangganIds'
         ));
     }
 
@@ -531,6 +561,7 @@ class AdminTransaksiController extends Controller
             }
         }
 
+        \Illuminate\Support\Facades\Cache::forget('transaksi_mikrotik_blocked_ids');
         \Illuminate\Support\Facades\Log::info("Staff [" . auth()->user()->nama_user . "] (level: " . auth()->user()->level . ") MENCATAT PEMBAYARAN tagihan pelanggan [" . ($pelanggan->nama_pelanggan ?? 'Unknown') . "] (kode: " . ($pelanggan->kode_pelanggan ?? '-') . ") sebesar Rp " . number_format($tagihan->jml_bayar ?? 0, 0, ',', '.') . " untuk periode [" . $tagihan->bulan_tahun . "].");
 
         return back()->with('success', 'Pembayaran tagihan berhasil dicatat!');
@@ -715,6 +746,7 @@ class AdminTransaksiController extends Controller
                 }
             }
             
+            \Illuminate\Support\Facades\Cache::forget('transaksi_mikrotik_blocked_ids');
             \Illuminate\Support\Facades\Log::info("Staff [" . auth()->user()->nama_user . "] (level: " . auth()->user()->level . ") MEMBLOKIR internet pelanggan [" . $pelanggan->nama_pelanggan . "] (kode: " . $pelanggan->kode_pelanggan . ") karena tagihan belum dibayar.");
 
             return redirect()->route('admin.transaksi.index')->with('success', 'Pelanggan berhasil diblokir di Mikrotik!' . $waMessage);
@@ -812,6 +844,7 @@ class AdminTransaksiController extends Controller
             // Update status blokir di database untuk semua tagihan pelanggan ini
             DB::table('tb_tagihan')->where('id_pelanggan', $pelanggan->id_pelanggan)->update(['blokir_status' => null]);
 
+            \Illuminate\Support\Facades\Cache::forget('transaksi_mikrotik_blocked_ids');
             \Illuminate\Support\Facades\Log::info("Staff [" . auth()->user()->nama_user . "] (level: " . auth()->user()->level . ") MEMBUKA BLOKIR internet pelanggan [" . $pelanggan->nama_pelanggan . "] (kode: " . $pelanggan->kode_pelanggan . ").");
 
             return redirect()->route('admin.transaksi.index')->with('success', 'Blokir pelanggan berhasil dibuka di Mikrotik!');

@@ -695,9 +695,10 @@
             <button class="modal-close" onclick="closeEditModal()">&times;</button>
         </div>
         <div class="modal-body">
-            <form action="{{ route('admin.pelanggan.update') }}" method="POST" onsubmit="return confirm('Apakah Anda yakin akan merubah data pelanggan tersebut?');">
+            <form id="editPelangganForm" action="{{ route('admin.pelanggan.update') }}" method="POST" onsubmit="return handleEditPelangganSubmit(event, this);">
                 @csrf
                 <input type="hidden" name="id_pelanggan" id="edit_id">
+                <input type="hidden" name="adjust_paid_tagihan" id="edit_adjust_paid_tagihan" value="0">
 
                 <div class="form-group">
                     <label for="edit_nik">NIK KTP</label>
@@ -834,6 +835,33 @@
                     <button type="submit" class="btn btn-primary">Simpan Perubahan</button>
                 </div>
             </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Peringatan Perubahan Paket (Sudah Bayar Bulan Ini) -->
+<div class="modal" id="paidPaketWarningModal" style="z-index: 10050;">
+    <div class="modal-content" style="width: min(460px, 100%);">
+        <div class="modal-header" style="background: #f59e0b;">
+            <h3 style="display:flex; align-items:center; gap:8px; color:#ffffff;">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+                <span>Peringatan Perubahan Paket</span>
+            </h3>
+            <button type="button" class="modal-close" onclick="closePaidPaketWarningModal()">&times;</button>
+        </div>
+        <div class="modal-body">
+            <p style="font-size: 0.95rem; font-weight: 700; color: #0f172a; margin-bottom: 10px;">
+                Pelanggan tersebut di bulan ini sudah melakukan pembayaran (<span id="paid_warning_amount">Rp 0</span>). Apakah akan melanjutkan?
+            </p>
+            <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 10px; padding: 12px 14px; font-size: 0.84rem; color: #92400e; line-height: 1.55;">
+                Jika <strong>Ya, Lanjutkan</strong>, tagihan bulan ini dan catatan penerimaan di <strong>Buku Kas</strong> akan otomatis disesuaikan dengan nominal paket yang baru agar tidak ada selisih.
+            </div>
+            <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:20px;">
+                <button type="button" class="btn btn-secondary" onclick="closePaidPaketWarningModal()">Batal</button>
+                <button type="button" class="btn btn-primary" style="background:#d97706; border-color:#d97706;" onclick="confirmPaidPaketAdjust()">
+                    <i class="fa-solid fa-check"></i> Ya, Lanjutkan
+                </button>
+            </div>
         </div>
     </div>
 </div>
@@ -1003,6 +1031,9 @@
         document.getElementById('edit_ip_address').value = pelanggan.ip_address || '';
         
         window.requestedEditPaket = pelanggan.paket;
+        window.originalEditPaket = String(pelanggan.paket || '');
+        const adjustInput = document.getElementById('edit_adjust_paid_tagihan');
+        if (adjustInput) adjustInput.value = '0';
         
         document.getElementById('edit_nama_perangkat').value = pelanggan.id_perangkat || 'NULL';
         document.getElementById('edit_odp').value = pelanggan.odp || 'NULL';
@@ -1025,6 +1056,70 @@
     }
     function closeEditModal() {
         document.getElementById('editModal').classList.remove('active');
+    }
+
+    let isCheckingPaidMonth = false;
+    function closePaidPaketWarningModal() {
+        document.getElementById('paidPaketWarningModal').classList.remove('active');
+    }
+
+    function confirmPaidPaketAdjust() {
+        document.getElementById('edit_adjust_paid_tagihan').value = '1';
+        closePaidPaketWarningModal();
+        const form = document.getElementById('editPelangganForm');
+        if (form) form.submit();
+    }
+
+    async function handleEditPelangganSubmit(event, form) {
+        const currentPaket = String(document.getElementById('edit_paket')?.value || '');
+        const originalPaket = String(window.originalEditPaket || '');
+        const alreadyConfirmedAdjust = document.getElementById('edit_adjust_paid_tagihan')?.value === '1';
+
+        if (alreadyConfirmedAdjust) {
+            return true;
+        }
+
+        if (currentPaket === originalPaket) {
+            return confirm('Apakah Anda yakin akan merubah data pelanggan tersebut?');
+        }
+
+        event.preventDefault();
+        if (isCheckingPaidMonth) return false;
+        isCheckingPaidMonth = true;
+
+        try {
+            const idPelanggan = document.getElementById('edit_id').value;
+            const res = await fetch('{{ route("admin.pelanggan.check_paid_current_month") }}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                    'Accept': 'application/json'
+                },
+                body: JSON.stringify({ id_pelanggan: idPelanggan })
+            });
+
+            if (res.ok) {
+                const data = await res.json();
+                if (data.paid) {
+                    document.getElementById('paid_warning_amount').textContent = data.jml_bayar_formatted || 'Rp 0';
+                    document.getElementById('paidPaketWarningModal').classList.add('active');
+                    return false;
+                }
+            }
+
+            if (confirm('Apakah Anda yakin akan merubah paket pelanggan ini? Tagihan bulan ini yang belum dibayar akan otomatis disesuaikan.')) {
+                form.submit();
+            }
+        } catch (err) {
+            if (confirm('Apakah Anda yakin akan merubah data pelanggan tersebut?')) {
+                form.submit();
+            }
+        } finally {
+            isCheckingPaidMonth = false;
+        }
+
+        return false;
     }
 
     // Dynamic filtering for sub-branches based on branch selection (Select2 compatible)

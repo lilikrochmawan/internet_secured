@@ -79,6 +79,7 @@ Route::prefix('administrator')->group(function () {
         Route::post('/pelanggan/update', [AdminPelangganController::class, 'update'])->name('admin.pelanggan.update');
         Route::post('/pelanggan/delete', [AdminPelangganController::class, 'destroy'])->name('admin.pelanggan.destroy');
         Route::post('/pelanggan/check-phone', [AdminPelangganController::class, 'checkPhone'])->name('admin.pelanggan.check_phone');
+        Route::post('/pelanggan/check-paid-current-month', [AdminPelangganController::class, 'checkPaidCurrentMonth'])->name('admin.pelanggan.check_paid_current_month');
 
         // CRUD Paket
         Route::get('/paket', [AdminPaketController::class, 'index'])->name('admin.paket.index');
