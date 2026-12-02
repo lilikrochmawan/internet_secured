@@ -80,7 +80,10 @@ class SendAutoBillingNotifications extends Command
             $currentPeriod = date('mY'); // format mY e.g. 062026
             $bills = Tagihan::with('pelanggan')
                 ->where('bulan_tahun', $currentPeriod)
-                ->whereNull('status_bayar')
+                ->where(function ($q) {
+                    $q->whereNull('status_bayar')
+                      ->orWhereIn('status_bayar', [0, '0', 'belum', '']);
+                })
                 ->where(function($q) {
                     $q->whereNull('terkirim')->orWhere('terkirim', '<>', 'terkirim');
                 })
@@ -92,7 +95,10 @@ class SendAutoBillingNotifications extends Command
             $targetDate = Carbon::today()->addDays($auto_h_minus)->toDateString();
             
             $bills = Tagihan::with('pelanggan')
-                ->whereNull('status_bayar')
+                ->where(function ($q) {
+                    $q->whereNull('status_bayar')
+                      ->orWhereIn('status_bayar', [0, '0', 'belum', '']);
+                })
                 ->where(function($q) {
                     $q->whereNull('terkirim')->orWhere('terkirim', '<>', 'terkirim');
                 })

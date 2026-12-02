@@ -196,6 +196,64 @@ class TagihanService
     }
 
     /**
+     * Hitung jatuh tempo bulan berikutnya dengan aman saat tagihan dibayar.
+     * Menghindari bug PHP modify('+1 Month') pada tanggal 29/30/31 dan mencegah loncat 2 bulan.
+     *
+     * @param  object|null  $pelanggan
+     * @param  iterable     $paidTagihans  Koleksi/array tagihan yang dibayar
+     * @param  object|null  $settings
+     */
+    public function calculateNextJatuhTempo(?object $pelanggan, iterable $paidTagihans, ?object $settings = null): string
+    {
+        $settings = $settings ?: DB::table('tb_profile')->first();
+        $tipe = $settings->tipe_jatuh_tempo ?? 'tanggal_tetap';
+        $defaultHari = (int) ($settings->hari_jatuh_tempo ?? 10);
+        $adjustLate = (int) ($settings->adjust_due_date_late ?? 0);
+
+        $paidCollection = collect($paidTagihans)->filter();
+        // Prioritaskan tagihan reguler terbaru (berdasarkan tahun+bulan) untuk menentukan bulan basis
+        $latestRegular = $paidCollection
+            ->filter(fn($t) => (int) ($t->manual_invoice ?? 0) === 0 && is_string($t->bulan_tahun ?? null) && preg_match('/^\d{6}$/', $t->bulan_tahun))
+            ->sortByDesc(fn($t) => substr($t->bulan_tahun, 2, 4) . substr($t->bulan_tahun, 0, 2))
+            ->first();
+
+        $referenceTagihan = $latestRegular ?: $paidCollection->first();
+        $refJatuhTempo = ($pelanggan->jatuh_tempo ?? null) ?: ($referenceTagihan->jatuh_tempo ?? null);
+
+        $dueDay = $defaultHari;
+        if (!empty($refJatuhTempo)) {
+            $dueDay = (int) date('d', strtotime($refJatuhTempo));
+        } elseif ($tipe === 'tanggal_pasang' && !empty($pelanggan->tgl_pemasangan)) {
+            $dueDay = (int) date('d', strtotime($pelanggan->tgl_pemasangan));
+        }
+
+        $todayStr = Carbon::now()->format('Y-m-d');
+        $billDueStr = !empty($referenceTagihan->jatuh_tempo)
+            ? date('Y-m-d', strtotime($referenceTagihan->jatuh_tempo))
+            : (!empty($refJatuhTempo) ? date('Y-m-d', strtotime($refJatuhTempo)) : null);
+
+        if ($billDueStr && $todayStr > $billDueStr && $adjustLate === 1) {
+            $dueDay = (int) date('d', strtotime($todayStr));
+        }
+
+        if ($latestRegular) {
+            $baseMonth = Carbon::createFromFormat('mY', $latestRegular->bulan_tahun)->startOfMonth();
+        } elseif (!empty($refJatuhTempo) && $todayStr < date('Y-m-d', strtotime($refJatuhTempo))) {
+            $baseMonth = Carbon::parse($refJatuhTempo)->startOfMonth();
+        } else {
+            $baseMonth = Carbon::now()->startOfMonth();
+        }
+
+        $nextMonth = $baseMonth->copy()->addMonth();
+        $daysInMonth = $nextMonth->daysInMonth;
+        if ($dueDay > $daysInMonth) {
+            $dueDay = $daysInMonth;
+        }
+
+        return sprintf('%04d-%02d-%02d 23:59:00', $nextMonth->year, $nextMonth->month, $dueDay);
+    }
+
+    /**
      * Ambil daftar tagihan pelanggan yang berstatus "Buka Sementara"
      * (belum bayar bulan ini/lalu, belum melunasi bulan berjalan, sudah lewat jatuh tempo, dan tidak terblokir).
      */

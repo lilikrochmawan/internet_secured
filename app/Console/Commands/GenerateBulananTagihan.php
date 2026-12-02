@@ -54,13 +54,17 @@ class GenerateBulananTagihan extends Command
         $ppn_aktif = (($settings->tax_ppn_status ?? 'tidak') === 'aktif') && (($settings->tax_ppn_charged ?? 'ya') === 'ya');
         $global_ppn_rate = (double)($settings->tax_ppn_rate ?? 11.00) / 100;
 
-        // Find customers who do not have a bill for this month-year
+        // Find customers who do not have a regular monthly bill for this month-year
         $pelanggans = Pelanggan::with('paketDetail')
             ->whereNotExists(function ($query) use ($bulantahun) {
                 $query->select(DB::raw(1))
                     ->from('tb_tagihan')
                     ->whereColumn('tb_tagihan.id_pelanggan', 'tb_pelanggan.id_pelanggan')
-                    ->where('tb_tagihan.bulan_tahun', $bulantahun);
+                    ->where('tb_tagihan.bulan_tahun', $bulantahun)
+                    ->where(function ($q) {
+                        $q->whereNull('tb_tagihan.manual_invoice')
+                          ->orWhere('tb_tagihan.manual_invoice', 0);
+                    });
             })
             ->get();
 
@@ -166,10 +170,16 @@ class GenerateBulananTagihan extends Command
                     'jatuh_tempo' => $tgl_jatuh_tempo
                 ]);
 
-                // Update customer due date
+                // Update customer due date (jika langsung lunas karena Promo/Free, maju 1 bulan)
+                $nextCustomerDue = $tgl_jatuh_tempo;
+                if ((int) $status_bayar === 1) {
+                    $nextDueMonth = \Carbon\Carbon::create((int)$due_year, (int)$due_month, 1)->addMonth();
+                    $clampedDay = min($due_day, $nextDueMonth->daysInMonth);
+                    $nextCustomerDue = sprintf('%04d-%02d-%02d 23:59:00', $nextDueMonth->year, $nextDueMonth->month, $clampedDay);
+                }
                 DB::table('tb_pelanggan')
                     ->where('id_pelanggan', $plg->id_pelanggan)
-                    ->update(['jatuh_tempo' => $tgl_jatuh_tempo]);
+                    ->update(['jatuh_tempo' => $nextCustomerDue]);
             });
 
             $generated++;

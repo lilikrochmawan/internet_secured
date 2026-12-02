@@ -354,48 +354,7 @@ class AdminTransaksiController extends Controller
         }
 
         if ($pelanggan) {
-            $tanggal_sekarang = date('Y-m-d');
-            $jatuh_tempo = $pelanggan->jatuh_tempo;
-
-            // Ambil pengaturan jatuh tempo global
-            $settings = DB::table('tb_profile')->first();
-            $tipe = $settings->tipe_jatuh_tempo ?? 'tanggal_tetap';
-            $default_hari = $settings->hari_jatuh_tempo ?? 10;
-            $adjust_late = $settings->adjust_due_date_late ?? 0;
-
-            $due_day = $default_hari;
-            if ($pelanggan->jatuh_tempo) {
-                $due_day = (int) date('d', strtotime($pelanggan->jatuh_tempo));
-            } elseif ($tipe === 'tanggal_pasang' && !empty($pelanggan->tgl_pemasangan)) {
-                $due_day = (int) date('d', strtotime($pelanggan->tgl_pemasangan));
-            }
-
-            $is_late = false;
-            if ($jatuh_tempo && $tanggal_sekarang > date('Y-m-d', strtotime($jatuh_tempo))) {
-                $is_late = true;
-            }
-
-            if ($is_late && $adjust_late == 1) {
-                // Bergeser ke tanggal pembayaran terakhir (hari ini)
-                $due_day = (int) date('d', strtotime($tanggal_sekarang));
-            }
-
-            if ($jatuh_tempo && $tanggal_sekarang < date('Y-m-d', strtotime($jatuh_tempo))) {
-                $jatuh_tempo_obj = new \DateTime($jatuh_tempo);
-            } else {
-                $jatuh_tempo_obj = new \DateTime($tanggal_sekarang);
-            }
-            $jatuh_tempo_obj->modify('+1 Month');
-            $next_year = (int)$jatuh_tempo_obj->format('Y');
-            $next_month = (int)$jatuh_tempo_obj->format('m');
-
-            // Cari jumlah hari maksimum di bulan target
-            $days_in_month = (int) date('t', strtotime($next_year . '-' . sprintf('%02d', $next_month) . '-01'));
-            if ($due_day > $days_in_month) {
-                $due_day = $days_in_month;
-            }
-
-            $tgl_jatuh_tempo = sprintf('%04d-%02d-%02d 23:59:00', $next_year, $next_month, $due_day);
+            $tgl_jatuh_tempo = app(\App\Services\TagihanService::class)->calculateNextJatuhTempo($pelanggan, [$tagihan]);
 
             // Update jatuh tempo pelanggan
             $pelanggan->update([
