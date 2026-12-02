@@ -12,6 +12,7 @@ use Carbon\Carbon;
 class TagihanService
 {
     private const UNPAID_STATUS = [0, '0', 'belum', '', 2, '2'];
+    private const NON_PIUTANG_UNPAID_STATUS = [0, '0', 'belum', ''];
 
     /**
      * Tagihan bulan depan hanya ditampilkan jika jatuh_tempo <= tanggal ini di bulan depan.
@@ -24,11 +25,12 @@ class TagihanService
         return Pelanggan::getIdsBySamePhone($noTelp);
     }
 
-    public function applyUnpaidFilter(Builder $query): Builder
+    public function applyUnpaidFilter(Builder $query, bool $includePiutang = true): Builder
     {
-        return $query->where(function (Builder $builder) {
+        $statuses = $includePiutang ? self::UNPAID_STATUS : self::NON_PIUTANG_UNPAID_STATUS;
+        return $query->where(function (Builder $builder) use ($statuses) {
             $builder->whereNull('status_bayar')
-                ->orWhereIn('status_bayar', self::UNPAID_STATUS);
+                ->orWhereIn('status_bayar', $statuses);
         });
     }
 
@@ -81,14 +83,15 @@ class TagihanService
 
         [$targetMonth, $nextMonthStr] = $this->resolveMonthWindow($currentMonth);
 
-        // Ambil keduanya lalu filter early-due di PHP
+        // Ambil keduanya lalu filter early-due di PHP (exclude piutang status_bayar = 2 agar tidak terhitung ganda dengan sumPiutang)
         return (int) $this->applyUnpaidFilter(
             Tagihan::whereIn('id_pelanggan', $pelangganIds)
                 ->whereIn('bulan_tahun', [$targetMonth, $nextMonthStr])
                 ->where(function (Builder $query) {
                     $query->where('manual_invoice', 0)
                         ->orWhereNull('manual_invoice');
-                })
+                }),
+            false
         )
         ->get()
         ->filter(function (Tagihan $inv) use ($targetMonth, $nextMonthStr) {
@@ -112,10 +115,17 @@ class TagihanService
             return 0;
         }
 
+        // Exclude piutang (status_bayar = 2) agar tidak terhitung ganda dengan sumPiutang
         return (int) $this->applyUnpaidFilter(
             Tagihan::whereIn('id_pelanggan', $pelangganIds)
-                ->where('manual_invoice', 1)
+                ->where('manual_invoice', 1),
+            false
         )->sum(DB::raw('COALESCE(jml_bayar, 0) - COALESCE(terbayar, 0)'));
+    }
+
+    public function sumTotalUnpaid(array $pelangganIds, ?string $currentMonth = null): int
+    {
+        return (int) $this->getUnpaidInvoices($pelangganIds, $currentMonth)->sum('amount');
     }
 
     public function getUnpaidInvoices(array $pelangganIds, ?string $currentMonth = null): Collection

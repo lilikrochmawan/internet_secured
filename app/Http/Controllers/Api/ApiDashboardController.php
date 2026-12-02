@@ -34,7 +34,7 @@ class ApiDashboardController extends Controller
 
         $tagihanBulanIni = $this->tagihanService->sumUnpaidBulanIni($pelangganIds);
         $tagihanManual = $this->tagihanService->sumUnpaidManual($pelangganIds);
-        $tagihanTotal = $tagihanBulanIni + $tagihanManual;
+        $tagihanTotal = $this->tagihanService->sumTotalUnpaid($pelangganIds);
         $jumlahAkunGabung = count($pelangganIds);
 
         // Paket rekomendasi
