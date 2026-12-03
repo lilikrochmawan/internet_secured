@@ -354,12 +354,14 @@ class AdminTransaksiController extends Controller
         }
 
         if ($pelanggan) {
-            $tgl_jatuh_tempo = app(\App\Services\TagihanService::class)->calculateNextJatuhTempo($pelanggan, [$tagihan]);
+            $tagihanService = app(\App\Services\TagihanService::class);
+            $tgl_jatuh_tempo = $tagihanService->calculateNextJatuhTempo($pelanggan, [$tagihan]);
 
             // Update jatuh tempo pelanggan
             $pelanggan->update([
                 'jatuh_tempo' => $tgl_jatuh_tempo
             ]);
+            $tagihanService->syncUpcomingUnpaidDueDate((int) $pelanggan->id_pelanggan, $tgl_jatuh_tempo);
 
             // Otomatis unblock Mikrotik jika tagihan bulan berjalan sudah lunas, atau belum jatuh tempo
             $currentPeriod = now()->format('mY');

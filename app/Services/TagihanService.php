@@ -203,8 +203,9 @@ class TagihanService
      * @param  iterable     $paidTagihans  Koleksi/array tagihan yang dibayar
      * @param  object|null  $settings
      */
-    public function calculateNextJatuhTempo(?object $pelanggan, iterable $paidTagihans, ?object $settings = null): string
+    public function calculateNextJatuhTempo(?object $pelanggan, iterable $paidTagihans, ?object $settings = null, ?Carbon $now = null): string
     {
+        $now = $now ?: Carbon::now();
         $settings = $settings ?: DB::table('tb_profile')->first();
         $tipe = $settings->tipe_jatuh_tempo ?? 'tanggal_tetap';
         $defaultHari = (int) ($settings->hari_jatuh_tempo ?? 10);
@@ -221,27 +222,32 @@ class TagihanService
         $refJatuhTempo = ($pelanggan->jatuh_tempo ?? null) ?: ($referenceTagihan->jatuh_tempo ?? null);
 
         $dueDay = $defaultHari;
-        if (!empty($refJatuhTempo)) {
+        if ($tipe === 'tanggal_tetap') {
+            $dueDay = $defaultHari;
+        } elseif (!empty($refJatuhTempo)) {
             $dueDay = (int) date('d', strtotime($refJatuhTempo));
         } elseif ($tipe === 'tanggal_pasang' && !empty($pelanggan->tgl_pemasangan)) {
             $dueDay = (int) date('d', strtotime($pelanggan->tgl_pemasangan));
         }
 
-        $todayStr = Carbon::now()->format('Y-m-d');
+        $todayStr = $now->format('Y-m-d');
         $billDueStr = !empty($referenceTagihan->jatuh_tempo)
             ? date('Y-m-d', strtotime($referenceTagihan->jatuh_tempo))
             : (!empty($refJatuhTempo) ? date('Y-m-d', strtotime($refJatuhTempo)) : null);
 
-        if ($billDueStr && $todayStr > $billDueStr && $adjustLate === 1) {
-            $dueDay = (int) date('d', strtotime($todayStr));
-        }
+        $isLate = $billDueStr && $todayStr > $billDueStr;
 
-        if ($latestRegular) {
+        // Jika telat/terisolir pada mode tanggal_pasang & adjust_due_date_late aktif:
+        // tanggal jatuh tempo bergeser ke tanggal bayar hari ini, dan siklus bulan dihitung dari bulan bayar (+1 bulan)
+        if ($tipe !== 'tanggal_tetap' && $isLate && $adjustLate === 1) {
+            $dueDay = (int) $now->day;
+            $baseMonth = $now->copy()->startOfMonth();
+        } elseif ($latestRegular) {
             $baseMonth = Carbon::createFromFormat('mY', $latestRegular->bulan_tahun)->startOfMonth();
         } elseif (!empty($refJatuhTempo) && $todayStr < date('Y-m-d', strtotime($refJatuhTempo))) {
             $baseMonth = Carbon::parse($refJatuhTempo)->startOfMonth();
         } else {
-            $baseMonth = Carbon::now()->startOfMonth();
+            $baseMonth = $now->copy()->startOfMonth();
         }
 
         $nextMonth = $baseMonth->copy()->addMonth();
@@ -251,6 +257,25 @@ class TagihanService
         }
 
         return sprintf('%04d-%02d-%02d 23:59:00', $nextMonth->year, $nextMonth->month, $dueDay);
+    }
+
+    /**
+     * Jika tagihan reguler untuk bulan jatuh tempo berikutnya sudah ter-generate dan belum lunas,
+     * sinkronkan tanggal jatuh_tempo tagihan tersebut agar sama dengan tb_pelanggan.
+     */
+    public function syncUpcomingUnpaidDueDate(int $idPelanggan, string $nextJatuhTempo): void
+    {
+        $nextMonthYear = date('mY', strtotime($nextJatuhTempo));
+        DB::table('tb_tagihan')
+            ->where('id_pelanggan', $idPelanggan)
+            ->where('bulan_tahun', $nextMonthYear)
+            ->where(function ($q) {
+                $q->whereNull('manual_invoice')->orWhere('manual_invoice', 0);
+            })
+            ->where(function ($q) {
+                $q->whereNull('status_bayar')->orWhereIn('status_bayar', [0, '0', 'belum', '']);
+            })
+            ->update(['jatuh_tempo' => $nextJatuhTempo]);
     }
 
     /**

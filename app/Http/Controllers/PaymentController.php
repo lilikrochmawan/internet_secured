@@ -653,6 +653,7 @@ class PaymentController extends Controller
                 $lockedPelanggan->update([
                     'jatuh_tempo' => $tgl_jatuh_tempo
                 ]);
+                $this->tagihanService->syncUpcomingUnpaidDueDate((int) $lockedPelanggan->id_pelanggan, $tgl_jatuh_tempo);
             });
 
             // Mikrotik unblock
@@ -947,6 +948,7 @@ public function notification(Request $request)
                 DB::table('tb_pelanggan')->where('id_pelanggan', $id_pelanggan)->update([
                     'jatuh_tempo' => $tgl_jatuh_tempo
                 ]);
+                $this->tagihanService->syncUpcomingUnpaidDueDate((int) $id_pelanggan, $tgl_jatuh_tempo);
             });
         } catch (\Exception $e) {
             Log::error('Midtrans Webhook Database Transaction Error: ' . $e->getMessage());

@@ -16,12 +16,18 @@ use Carbon\Carbon;
 
 class AdminPromoController extends Controller
 {
-    public function index(Request $request)
+    private function buildPromoQuery(Request $request, bool $onlyActive)
     {
+        $currentValue = ((int) date('Y') * 12) + (int) date('m');
         $query = Promo::with(['pelanggan', 'paket']);
 
-        // Search functionality
-        if ($request->has('search') && !empty($request->search)) {
+        if ($onlyActive) {
+            $query->whereRaw('(`selesai_tahun` * 12 + `selesai_bulan`) >= ?', [$currentValue]);
+        } else {
+            $query->whereRaw('(`selesai_tahun` * 12 + `selesai_bulan`) < ?', [$currentValue]);
+        }
+
+        if ($request->filled('search')) {
             $search = $request->search;
             $query->where(function($q) use ($search) {
                 $q->where('nama_promo', 'like', "%{$search}%")
@@ -32,9 +38,32 @@ class AdminPromoController extends Controller
             });
         }
 
-        $promos = $query->paginate(10);
+        return $query;
+    }
 
-        return view('admin.promo.index', compact('promos'));
+    public function index(Request $request)
+    {
+        $currentValue = ((int) date('Y') * 12) + (int) date('m');
+        $promos = $this->buildPromoQuery($request, true)
+            ->orderByDesc('id_promo')
+            ->paginate(10)
+            ->withQueryString();
+
+        $expiredCount = Promo::whereRaw('(`selesai_tahun` * 12 + `selesai_bulan`) < ?', [$currentValue])->count();
+
+        return view('admin.promo.index', compact('promos', 'expiredCount'));
+    }
+
+    public function history(Request $request)
+    {
+        $promos = $this->buildPromoQuery($request, false)
+            ->orderByDesc('selesai_tahun')
+            ->orderByDesc('selesai_bulan')
+            ->orderByDesc('id_promo')
+            ->paginate(10)
+            ->withQueryString();
+
+        return view('admin.promo.history', compact('promos'));
     }
 
     public function create()
