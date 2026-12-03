@@ -74,8 +74,9 @@ class AutoBlockPelanggan extends Command
                 ? substr($tx->bulan_tahun, 2)
                 : $now->format('Y');
 
-            $activePromo = \App\Models\Promo::getActivePromoForPeriod($pelanggan->id_pelanggan, $billMonth, $billYear);
-            if ($activePromo) {
+            $activePromoNow = \App\Models\Promo::getActivePromoForPeriod($pelanggan->id_pelanggan, $now->format('m'), $now->format('Y'));
+            $activePromoBill = \App\Models\Promo::getActivePromoForPeriod($pelanggan->id_pelanggan, $billMonth, $billYear);
+            if ($activePromoNow || $activePromoBill) {
                 return false;
             }
 
@@ -315,6 +316,9 @@ class AutoBlockPelanggan extends Command
             $lastMonthPeriod = now()->startOfMonth()->subMonth()->format('mY');
             $shouldUnblock = true;
 
+            // Cek apakah pelanggan sedang dalam masa promo aktif bulan ini (jika ya, buka blokir)
+            $activePromoNow = \App\Models\Promo::getActivePromoForPeriod($pelanggan->id_pelanggan, $now->format('m'), $now->format('Y'));
+
             // Cek apakah tagihan bulan berjalan (bulan ini) sudah lunas/piutang
             $currentMonthPaid = Tagihan::where('id_pelanggan', $pelanggan->id_pelanggan)
                 ->where('bulan_tahun', $currentPeriod)
@@ -324,7 +328,7 @@ class AutoBlockPelanggan extends Command
                 ->whereIn('status_bayar', [1, 2, '1', '2'])
                 ->exists();
 
-            if (!$currentMonthPaid) {
+            if (!$activePromoNow && !$currentMonthPaid) {
                 // 1. Cek tagihan 1 bulan sebelumnya
                 $lastMonthBill = Tagihan::where('id_pelanggan', $pelanggan->id_pelanggan)
                     ->where('bulan_tahun', $lastMonthPeriod)

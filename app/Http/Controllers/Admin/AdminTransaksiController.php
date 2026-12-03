@@ -1379,6 +1379,11 @@ class AdminTransaksiController extends Controller
                 continue;
             }
 
+            // Lewati pelanggan yang sedang dalam masa promo aktif bulan ini
+            if (\App\Models\Promo::getActivePromoForPeriod($pelanggan->id_pelanggan, date('m'), date('Y'))) {
+                continue;
+            }
+
             // Hubungkan ke Mikrotik sesuai dengan router pelanggan
             $id_mikrotik = $pelanggan->id_mikrotik ?: 1;
             $mikrotik = DB::table('tbl_mikrotik')->where('id_mikrotik', $id_mikrotik)->first();
