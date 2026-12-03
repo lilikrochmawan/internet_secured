@@ -90,6 +90,7 @@ Route::prefix('administrator')->group(function () {
 
         // CRUD Promo
         Route::get('/promo', [AdminPromoController::class, 'index'])->name('admin.promo.index');
+        Route::get('/promo/riwayat', [AdminPromoController::class, 'history'])->name('admin.promo.history');
         Route::get('/promo/create', [AdminPromoController::class, 'create'])->name('admin.promo.create');
         Route::post('/promo', [AdminPromoController::class, 'store'])->name('admin.promo.store');
         Route::post('/promo/delete/{id}', [AdminPromoController::class, 'destroy'])->name('admin.promo.destroy');

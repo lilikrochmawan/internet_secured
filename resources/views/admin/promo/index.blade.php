@@ -88,11 +88,16 @@
     <div class="card-header">
         <div class="card-title">
             <i class="fa-solid fa-tags"></i>
-            <span>Daftar Promo Pelanggan</span>
+            <span>Daftar Promo Pelanggan (Aktif)</span>
         </div>
-        <a href="{{ route('admin.promo.create') }}" class="btn btn-primary">
-            <i class="fa-solid fa-plus"></i> Tambah Promo
-        </a>
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <a href="{{ route('admin.promo.history') }}" class="btn" style="background-color:#f1f5f9; color:#334155; border:1px solid #cbd5e1;">
+                <i class="fa-solid fa-clock-rotate-left"></i> Riwayat Promo ({{ $expiredCount ?? 0 }})
+            </a>
+            <a href="{{ route('admin.promo.create') }}" class="btn btn-primary">
+                <i class="fa-solid fa-plus"></i> Tambah Promo
+            </a>
+        </div>
     </div>
 
     <!-- Search Form -->
