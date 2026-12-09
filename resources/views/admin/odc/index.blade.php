@@ -214,9 +214,11 @@
                 <i class="fa-solid fa-circle-nodes"></i>
                 <span>Daftar ODC (Optical Distribution Cabinet)</span>
             </div>
+            @if(in_array(strtolower(Auth::user()->level ?? ''), ['admin', 'noc', 'teknisi'], true))
             <button class="btn btn-primary" onclick="openAddModal()">
                 <i class="fa-solid fa-plus"></i> Tambah ODC
             </button>
+            @endif
         </div>
 
         <!-- Search & Row Limiter -->
@@ -308,6 +310,7 @@
                                 @endif
                             </td>
                             <td>
+                                @if(in_array(strtolower(Auth::user()->level ?? ''), ['admin', 'noc', 'teknisi'], true))
                                 <div style="display: flex; gap: 8px;">
                                     <button class="btn btn-info" style="padding: 6px 12px; font-size: 0.8rem;" 
                                         onclick='openEditModal({!! json_encode($row) !!})'>
@@ -318,6 +321,9 @@
                                         <i class="fa-solid fa-trash-can"></i> Hapus
                                     </button>
                                 </div>
+                                @else
+                                    <span style="font-size: 0.8rem; color: #94a3b8; font-style: italic;">Hanya Lihat</span>
+                                @endif
                             </td>
                         </tr>
                     @empty

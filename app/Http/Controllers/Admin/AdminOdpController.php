@@ -18,8 +18,17 @@ class AdminOdpController extends Controller
         return view('admin.odp.index', compact('odp', 'odc', 'allOdps'));
     }
 
+    private function canEditOdp(): bool
+    {
+        $level = strtolower((string) (auth()->user()->level ?? ''));
+        return in_array($level, ['admin', 'noc', 'teknisi'], true);
+    }
+
     public function store(Request $request)
     {
+        if (!$this->canEditOdp()) {
+            return back()->withErrors(['error' => 'Akses ditolak. Hanya Administrator, NOC, dan Teknisi yang dapat mengelola ODP.']);
+        }
         $request->validate([
             'nama_odp' => 'required|string|max:255',
             'port_odp' => 'required|string|max:30',
@@ -55,6 +64,9 @@ class AdminOdpController extends Controller
 
     public function update(Request $request)
     {
+        if (!$this->canEditOdp()) {
+            return back()->withErrors(['error' => 'Akses ditolak. Hanya Administrator, NOC, dan Teknisi yang dapat mengelola ODP.']);
+        }
         $request->validate([
             'id_odp' => 'required|integer|exists:tbl_odp,id_odp',
             'nama_odp' => 'required|string|max:255',
@@ -97,6 +109,9 @@ class AdminOdpController extends Controller
 
     public function destroy(Request $request)
     {
+        if (!$this->canEditOdp()) {
+            return back()->withErrors(['error' => 'Akses ditolak. Hanya Administrator, NOC, dan Teknisi yang dapat mengelola ODP.']);
+        }
         $request->validate([
             'id_odp' => 'required|integer|exists:tbl_odp,id_odp',
         ]);

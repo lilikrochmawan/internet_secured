@@ -540,6 +540,8 @@
         });
     });
 
+    const canEditTopology = {{ in_array(strtolower(Auth::user()->level ?? ''), ['admin', 'noc', 'teknisi'], true) ? 'true' : 'false' }};
+
     function escapeQuotes(str) {
         if (!str) return '';
         return String(str).replace(/'/g, "\\'");
@@ -669,7 +671,7 @@ maxNativeZoom: 21,
                         <h4 style="font-family:'Outfit',sans-serif; margin:0 0 6px 0; color:#2563eb; font-size:0.95rem;">[ODC] ${o.nama_odc}</h4>
                         <strong>Jenis ODC:</strong> <span style="font-weight:700;" id="odc-type-text-${o.id_odc}">${typeLabel}</span><br>
                         <strong>ODC Induk:</strong> <span id="odc-parent-text-${o.id_odc}">${o.parent_nama_odc || (o.jenis_odc === 'utama' ? 'Pusat (Tidak menginduk)' : '-')}</span>
-                        <i class="fa-solid fa-pencil" style="color: #7c3aed; cursor: pointer; margin-left: 6px; background: #ede9fe; padding: 3px 6px; border-radius: 4px; font-size: 0.75rem;" onclick="openEditOdcParentModal(${o.id_odc}, ${o.parent_id || 'null'}, '${escapeQuotes(o.nama_odc)}')" title="Ubah ODC Induk"></i><br>
+                        ${canEditTopology ? `<i class="fa-solid fa-pencil" style="color: #7c3aed; cursor: pointer; margin-left: 6px; background: #ede9fe; padding: 3px 6px; border-radius: 4px; font-size: 0.75rem;" onclick="openEditOdcParentModal(${o.id_odc}, ${o.parent_id || 'null'}, '${escapeQuotes(o.nama_odc)}')" title="Ubah ODC Induk"></i>` : ''}<br>
                         <strong>Perangkat:</strong> ${o.perangkat_odc}<br>
                         <strong>Kapasitas Port:</strong> ${o.port_odc} Port<br>
                         <strong>Redaman:</strong> <span style="color:#ea580c; font-weight:600;">${o.redaman || '-'}</span><br>
@@ -720,7 +722,7 @@ maxNativeZoom: 21,
                     <div style="font-family:'Inter',sans-serif; font-size:0.85rem; line-height:1.4; min-width: 220px;">
                         <h4 style="font-family:'Outfit',sans-serif; margin:0 0 6px 0; color:#10b981; font-size:0.95rem;">[ODP] ${o.nama_odp}</h4>
                         <strong>ODC Induk:</strong> <span id="odp-odc-text-${o.id_odp}">${o.nama_odc}</span>
-                        <i class="fa-solid fa-pencil" style="color: #2563eb; cursor: pointer; margin-left: 6px; background: #dbeafe; padding: 3px 6px; border-radius: 4px; font-size: 0.75rem;" onclick="openEditOdpOdcModal(${o.id_odp}, ${o.id_odc || 'null'}, '${escapeQuotes(o.nama_odp)}')" title="Ubah ODC Terhubung"></i><br>
+                        ${canEditTopology ? `<i class="fa-solid fa-pencil" style="color: #2563eb; cursor: pointer; margin-left: 6px; background: #dbeafe; padding: 3px 6px; border-radius: 4px; font-size: 0.75rem;" onclick="openEditOdpOdcModal(${o.id_odp}, ${o.id_odc || 'null'}, '${escapeQuotes(o.nama_odp)}')" title="Ubah ODC Terhubung"></i>` : ''}<br>
                         <strong>Kapasitas Port:</strong> ${o.port_odp} Port<br>
                         <strong>Redaman ODP:</strong> <span style="color:#ea580c; font-weight:600;">${o.redaman}</span><br>
                         ${clientsHtml}
@@ -744,7 +746,7 @@ maxNativeZoom: 21,
                         <strong>No. Telp:</strong> ${p.no_telp}<br>
                         <strong>Alamat:</strong> ${p.alamat}<br>
                         <strong>Koneksi ODP:</strong> <span id="odp-text-${p.id_pelanggan}">${p.odp_name}</span> 
-                        <i class="fa-solid fa-pencil" style="color: #4f46e5; cursor: pointer; margin-left: 5px; background: #e0e7ff; padding: 4px; border-radius: 4px; font-size: 0.75rem;" onclick="openEditOdpModal(${p.id_pelanggan}, ${p.id_odp || 'null'}, '${p.nama_pelanggan}')"></i><br>
+                        ${canEditTopology ? `<i class="fa-solid fa-pencil" style="color: #4f46e5; cursor: pointer; margin-left: 5px; background: #e0e7ff; padding: 4px; border-radius: 4px; font-size: 0.75rem;" onclick="openEditOdpModal(${p.id_pelanggan}, ${p.id_odp || 'null'}, '${p.nama_pelanggan}')"></i>` : ''}<br>
                         <div style="display:flex; justify-content:space-between; margin-top:8px; align-items:center; gap:10px;">
                             <a href="https://www.google.com/maps?q=${p.lat},${p.lng}" target="_blank" class="map-link" style="margin:0;">
                                 <i class="fa-solid fa-map-location-dot"></i> Maps

@@ -46,8 +46,20 @@ class AdminMapController extends Controller
         return response()->json($coordinates);
     }
 
+    private function canEditTopology(): bool
+    {
+        $level = strtolower((string) (auth()->user()->level ?? ''));
+        return in_array($level, ['admin', 'noc', 'teknisi'], true);
+    }
+
     public function updateClientOdp(Request $request)
     {
+        if (!$this->canEditTopology()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Akses ditolak. Hanya Administrator, NOC, dan Teknisi yang dapat mengedit topologi.'
+            ], 403);
+        }
         $request->validate([
             'id_pelanggan' => 'required|integer',
             'id_odp' => 'required|integer',
@@ -66,6 +78,12 @@ class AdminMapController extends Controller
 
     public function updateOdpOdc(Request $request)
     {
+        if (!$this->canEditTopology()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Akses ditolak. Hanya Administrator, NOC, dan Teknisi yang dapat mengedit topologi.'
+            ], 403);
+        }
         $request->validate([
             'id_odp' => 'required|integer|exists:tbl_odp,id_odp',
             'id_odc' => 'required|integer|exists:tbl_odc,id_odc',
@@ -90,6 +108,12 @@ class AdminMapController extends Controller
 
     public function updateOdcParent(Request $request)
     {
+        if (!$this->canEditTopology()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Akses ditolak. Hanya Administrator, NOC, dan Teknisi yang dapat mengedit topologi.'
+            ], 403);
+        }
         $request->validate([
             'id_odc' => 'required|integer|exists:tbl_odc,id_odc',
             'parent_id' => 'nullable|integer|exists:tbl_odc,id_odc',

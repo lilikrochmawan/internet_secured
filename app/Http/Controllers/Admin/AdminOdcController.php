@@ -17,8 +17,17 @@ class AdminOdcController extends Controller
         return view('admin.odc.index', compact('odc', 'mainOdcs', 'allOdcs'));
     }
 
+    private function canEditOdc(): bool
+    {
+        $level = strtolower((string) (auth()->user()->level ?? ''));
+        return in_array($level, ['admin', 'noc', 'teknisi'], true);
+    }
+
     public function store(Request $request)
     {
+        if (!$this->canEditOdc()) {
+            return back()->withErrors(['error' => 'Akses ditolak. Hanya Administrator, NOC, dan Teknisi yang dapat mengelola ODC.']);
+        }
         $request->validate([
             'nama_odc' => 'required|string|max:255',
             'perangkat_odc' => 'required|string|max:50',
@@ -48,6 +57,9 @@ class AdminOdcController extends Controller
 
     public function update(Request $request)
     {
+        if (!$this->canEditOdc()) {
+            return back()->withErrors(['error' => 'Akses ditolak. Hanya Administrator, NOC, dan Teknisi yang dapat mengelola ODC.']);
+        }
         $request->validate([
             'id_odc' => 'required|integer|exists:tbl_odc,id_odc',
             'nama_odc' => 'required|string|max:255',
@@ -83,6 +95,9 @@ class AdminOdcController extends Controller
 
     public function destroy(Request $request)
     {
+        if (!$this->canEditOdc()) {
+            return back()->withErrors(['error' => 'Akses ditolak. Hanya Administrator, NOC, dan Teknisi yang dapat mengelola ODC.']);
+        }
         $request->validate([
             'id_odc' => 'required|integer|exists:tbl_odc,id_odc',
         ]);
