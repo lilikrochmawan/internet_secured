@@ -12,7 +12,10 @@ Artisan::command('inspire', function () {
 Schedule::command('app:auto-block-pelanggan')->dailyAt('00:10')->timezone('Asia/Jakarta')->withoutOverlapping();
 
 // Jadwal pengiriman tagihan otomatis berjalan sekali sehari jam 08.00 WIB tanpa tumpang tindih
-Schedule::command('app:send-auto-billing-notifications')->dailyAt('08:00')->withoutOverlapping();
+Schedule::command('app:send-auto-billing-notifications')->dailyAt('08:00')->timezone('Asia/Jakarta')->withoutOverlapping();
+
+// Jadwal autodebet saldo pelanggan otomatis setiap hari pukul 08.00 WIB
+Schedule::command('app:auto-debet-saldo')->dailyAt('08:00')->timezone('Asia/Jakarta')->withoutOverlapping();
 
 // Jadwal generate tagihan tanggal 25 pukul 00.00 WIB khusus untuk sistem per tanggal pemasangan (generate bulan depan)
 Schedule::call(function () {

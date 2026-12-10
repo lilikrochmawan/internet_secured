@@ -357,6 +357,17 @@
             <span style="font-size: 0.75rem; color: #64748b;">Pembayaran Tagihan / Mutasi</span>
         </div>
     </div>
+
+    <div class="stat-card">
+        <div class="stat-icon" style="background:#fffbeb; color:#d97706;">
+            <i class="fa-solid fa-bolt"></i>
+        </div>
+        <div>
+            <span style="font-size: 0.82rem; color: #64748b; font-weight: 500; display: block;">Autodebet Saldo (Bulan Ini)</span>
+            <strong style="font-size: 1.3rem; color: #d97706; display: block;">Rp {{ number_format($totalAutodebetBulanIni ?? 0, 0, ',', '.') }}</strong>
+            <span style="font-size: 0.75rem; color: #64748b;">Otomatis setiap 08:00 WIB</span>
+        </div>
+    </div>
 </div>
 
 <!-- Card 1: Daftar Saldo Pelanggan -->
@@ -517,6 +528,7 @@
                                     'topup_manual' => 'Top Up Manual',
                                     'topup_midtrans' => 'Midtrans QRIS',
                                     'bayar_tagihan' => 'Bayar Tagihan',
+                                    'autodebet' => 'Autodebet Saldo',
                                     'penyesuaian' => 'Penyesuaian',
                                     'refund' => 'Refund'
                                 ][$m->kategori] ?? ucfirst($m->kategori);
@@ -535,6 +547,84 @@
                 @empty
                     <tr>
                         <td colspan="9" style="text-align: center; color: #94a3b8; padding: 24px;">Belum ada riwayat mutasi saldo tercatat.</td>
+                    </tr>
+                @endforelse
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Card 3: Riwayat Transaksi Autodebet Saldo -->
+<div class="card" style="margin-top: 24px;">
+    <div class="card-header" style="justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+        <div class="card-title">
+            <i class="fa-solid fa-bolt" style="color: #d97706;"></i>
+            <span>Riwayat Transaksi Autodebet Saldo</span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+            <span style="font-size: 0.78rem; color: #64748b;">Jadwal Otomatis: Setiap hari pukul 08:00 WIB</span>
+            @if(Auth::user()->level === 'admin')
+                <form action="{{ route('admin.saldo.run_autodebet') }}" method="POST" onsubmit="return confirm('Jalankan proses autodebet saldo sekarang untuk pelanggan yang tagihannya sudah memenuhi kriteria dan saldonya mencukupi?')">
+                    @csrf
+                    <button type="submit" class="btn btn-info" style="font-size: 0.8rem;">
+                        <i class="fa-solid fa-play"></i> Jalankan Autodebet Sekarang
+                    </button>
+                </form>
+            @endif
+        </div>
+    </div>
+
+    <div class="table-container">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th style="width: 50px;">No</th>
+                    <th>Waktu Autodebet</th>
+                    <th>Pelanggan</th>
+                    <th>Nominal Autodebet</th>
+                    <th>Saldo Awal &rarr; Akhir</th>
+                    <th>Keterangan</th>
+                    <th>Referensi</th>
+                </tr>
+            </thead>
+            <tbody>
+                @forelse($riwayatAutodebet ?? [] as $idx => $ad)
+                    <tr>
+                        <td>{{ $idx + 1 }}</td>
+                        <td>
+                            <div style="font-weight: 600; color: #1e293b;">
+                                {{ \Carbon\Carbon::parse($ad->created_at)->translatedFormat('d M Y') }}
+                            </div>
+                            <div style="font-size: 0.75rem; color: #64748b;">
+                                {{ \Carbon\Carbon::parse($ad->created_at)->format('H:i:s') }} WIB
+                            </div>
+                        </td>
+                        <td>
+                            <strong>{{ $ad->pelanggan->nama_pelanggan ?? 'Pelanggan #' . $ad->id_pelanggan }}</strong>
+                            <div style="font-size: 0.75rem; color: #64748b; font-family: monospace;">
+                                {{ $ad->pelanggan->kode_pelanggan ?? '-' }}
+                            </div>
+                        </td>
+                        <td>
+                            <strong style="color: #d97706;">
+                                - Rp {{ number_format($ad->jumlah, 0, ',', '.') }}
+                            </strong>
+                        </td>
+                        <td>
+                            <div style="font-size: 0.8rem; color: #64748b;">
+                                Rp {{ number_format($ad->saldo_awal, 0, ',', '.') }} &rarr; <strong style="color:#1e293b;">Rp {{ number_format($ad->saldo_akhir, 0, ',', '.') }}</strong>
+                            </div>
+                        </td>
+                        <td>
+                            <span style="font-size: 0.82rem; color: #334155;">{{ $ad->keterangan ?: '-' }}</span>
+                        </td>
+                        <td>
+                            <span style="font-size: 0.75rem; font-family: monospace; color: #64748b;">{{ $ad->reference_id ?: '-' }}</span>
+                        </td>
+                    </tr>
+                @empty
+                    <tr>
+                        <td colspan="7" style="text-align: center; color: #94a3b8; padding: 24px;">Belum ada riwayat transaksi autodebet saldo.</td>
                     </tr>
                 @endforelse
             </tbody>

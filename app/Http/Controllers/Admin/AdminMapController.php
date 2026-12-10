@@ -15,7 +15,7 @@ class AdminMapController extends Controller
         $hideOdc = in_array(strtolower((string) (auth()->user()->level ?? '')), ['sales', 'supervisor_sales'], true);
         $totalOdc = $hideOdc ? 0 : Odc::whereNotNull('location')->where('location', '<>', '')->count();
         $totalOdp = Odp::whereNotNull('location')->where('location', '<>', '')->count();
-        $totalPelanggan = Pelanggan::whereNotNull('location')->where('location', '<>', '')->count();
+        $totalPelanggan = $hideOdc ? 0 : Pelanggan::whereNotNull('location')->where('location', '<>', '')->count();
         $odps = Odp::withCount('pelanggans')->orderBy('nama_odp', 'asc')->get();
         $allOdcs = $hideOdc ? collect() : Odc::orderBy('nama_odc', 'asc')->get();
 
@@ -24,6 +24,7 @@ class AdminMapController extends Controller
 
     public function getCoordinates()
     {
+        $hidePhone = in_array(strtolower((string) (auth()->user()->level ?? '')), ['sales', 'supervisor_sales'], true);
         $pelanggan = Pelanggan::with('odpDetail')->whereNotNull('location')->where('location', '<>', '')->get();
         $coordinates = [];
 
@@ -35,7 +36,7 @@ class AdminMapController extends Controller
                     'nama_pelanggan' => $row->nama_pelanggan,
                     'kode_pelanggan' => $row->kode_pelanggan,
                     'alamat' => $row->alamat,
-                    'no_telp' => $row->no_telp,
+                    'no_telp' => $hidePhone ? null : $row->no_telp,
                     'id_odp' => $row->odp,
                     'odp_name' => $row->odpDetail->nama_odp ?? 'N/A',
                     'lat' => floatval(trim($coord_parts[0])),

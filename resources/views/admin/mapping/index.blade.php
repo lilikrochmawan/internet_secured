@@ -308,7 +308,7 @@
     $hideOdc = in_array($userLevel, ['sales', 'supervisor_sales'], true);
 @endphp
 <!-- Stats Cards -->
-<div class="stats-grid" @if($isSalesOnly) style="grid-template-columns: 1fr;" @elseif($isSupervisorSales) style="grid-template-columns: repeat(2, 1fr);" @endif>
+<div class="stats-grid" @if($hideOdc) style="grid-template-columns: 1fr;" @endif>
     @if(!$hideOdc)
     <!-- Card ODC -->
     <div class="stat-card">
@@ -333,7 +333,7 @@
         </div>
     </div>
 
-    @if(!$isSalesOnly)
+    @if(!$hideOdc)
     <!-- Card Pelanggan -->
     <div class="stat-card">
         <div class="stat-info">
@@ -755,7 +755,9 @@ maxNativeZoom: 21,
                     <div style="font-family:'Inter',sans-serif; font-size:0.85rem; line-height:1.4; min-width: 180px;">
                         <h4 style="font-family:'Outfit',sans-serif; margin:0 0 6px 0; color:#8b5cf6; font-size:0.95rem;">${p.nama_pelanggan}</h4>
                         <strong>Kode:</strong> ${p.kode_pelanggan}<br>
+                        @if(!$hideOdc)
                         <strong>No. Telp:</strong> ${p.no_telp}<br>
+                        @endif
                         <strong>Alamat:</strong> ${p.alamat}<br>
                         <strong>Koneksi ODP:</strong> <span id="odp-text-${p.id_pelanggan}">${p.odp_name}</span> 
                         ${canEditTopology ? `<i class="fa-solid fa-pencil" style="color: #4f46e5; cursor: pointer; margin-left: 5px; background: #e0e7ff; padding: 4px; border-radius: 4px; font-size: 0.75rem;" onclick="openEditOdpModal(${p.id_pelanggan}, ${p.id_odp || 'null'}, '${p.nama_pelanggan}')"></i>` : ''}<br>

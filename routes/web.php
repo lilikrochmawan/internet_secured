@@ -131,6 +131,7 @@ Route::prefix('administrator')->group(function () {
         // Top Up Saldo Pelanggan
         Route::get('/saldo', [AdminSaldoController::class, 'index'])->name('admin.saldo.index');
         Route::post('/saldo/topup', [AdminSaldoController::class, 'topup'])->name('admin.saldo.topup');
+        Route::post('/saldo/run-autodebet', [AdminSaldoController::class, 'runAutodebet'])->name('admin.saldo.run_autodebet');
         Route::get('/saldo/history/{id_pelanggan}', [AdminSaldoController::class, 'customerHistory'])->name('admin.saldo.history');
 
         // Piutang

@@ -7,6 +7,7 @@ use App\Models\Pelanggan;
 use App\Models\SaldoMutasi;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
@@ -51,6 +52,18 @@ class AdminSaldoController extends Controller
             ->limit(50)
             ->get();
 
+        // Riwayat Transaksi Autodebet Saldo (100 data terbaru)
+        $riwayatAutodebet = SaldoMutasi::with(['pelanggan'])
+            ->where('kategori', 'autodebet')
+            ->orderBy('id', 'desc')
+            ->limit(100)
+            ->get();
+
+        $totalAutodebetBulanIni = SaldoMutasi::where('kategori', 'autodebet')
+            ->whereMonth('created_at', $now->month)
+            ->whereYear('created_at', $now->year)
+            ->sum('jumlah') ?? 0;
+
         return view('admin.saldo.index', compact(
             'pelangganList',
             'totalSaldoMengendap',
@@ -58,6 +71,8 @@ class AdminSaldoController extends Controller
             'totalPakaiBulanIni',
             'pelangganBersaldoCount',
             'mutasiKeseluruhan',
+            'riwayatAutodebet',
+            'totalAutodebetBulanIni',
             'search'
         ));
     }
@@ -176,5 +191,20 @@ class AdminSaldoController extends Controller
                 ];
             }),
         ]);
+    }
+
+    public function runAutodebet()
+    {
+        if (Auth::user()->level !== 'admin') {
+            return back()->withErrors(['error' => 'Hanya Administrator yang dapat menjalankan autodebet manual.']);
+        }
+
+        try {
+            Artisan::call('app:auto-debet-saldo');
+            $output = trim(Artisan::output());
+            return redirect()->route('admin.saldo.index')->with('success', 'Proses Autodebet Saldo berhasil dijalankan! ' . $output);
+        } catch (\Throwable $e) {
+            return back()->withErrors(['error' => 'Gagal menjalankan autodebet: ' . $e->getMessage()]);
+        }
     }
 }
