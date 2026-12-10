@@ -15,12 +15,12 @@ class AdminPenggunaController extends Controller
 
         // Tampilkan akun staff dan administrator hanya jika hak akses administrator
         $users = $isAdmin 
-            ? User::whereIn('level', ['admin', 'kasir', 'teknisi', 'sales', 'mitra', 'noc'])->orderBy('id', 'desc')->get()
+            ? User::whereIn('level', ['admin', 'kasir', 'teknisi', 'sales', 'supervisor_sales', 'mitra', 'noc'])->orderBy('id', 'desc')->get()
             : collect([]);
 
         // Tampilkan akun pelanggan (eager load pelanggan dan paket detail)
         $customerUsers = User::with('pelanggan.paketDetail')
-            ->whereNotIn('level', ['admin', 'kasir', 'teknisi', 'sales', 'mitra', 'noc'])
+            ->whereNotIn('level', ['admin', 'kasir', 'teknisi', 'sales', 'supervisor_sales', 'mitra', 'noc'])
             ->orderBy('id', 'desc')
             ->get();
 
@@ -37,7 +37,7 @@ class AdminPenggunaController extends Controller
             'username' => 'required|string|unique:tb_user,username',
             'nama_user' => 'required|string',
             'password' => 'required|string',
-            'level' => 'required|string|in:admin,kasir,teknisi,sales,mitra,noc',
+            'level' => 'required|string|in:admin,kasir,teknisi,sales,supervisor_sales,mitra,noc',
             'phone_number' => 'required|string',
         ]);
 
@@ -51,10 +51,18 @@ class AdminPenggunaController extends Controller
             'phone_number' => htmlspecialchars(strip_tags($request->phone_number)),
         ]);
 
-        // If NOC, insert default menu permissions
+        // If NOC or Supervisor Sales, insert default menu permissions
         if ($request->level === 'noc') {
             $nocMenus = ['dashboard', 'monitoring', 'order_pemasangan', 'tr069', 'odp', 'odc', 'mapping', 'pelanggan'];
             foreach ($nocMenus as $menuKey) {
+                DB::table('tb_user_menu_access')->insert([
+                    'id_user' => $user->id,
+                    'menu_key' => $menuKey,
+                ]);
+            }
+        } elseif ($request->level === 'supervisor_sales') {
+            $supervisorSalesMenus = ['dashboard', 'order_pemasangan', 'mapping', 'pelanggan', 'keluhan'];
+            foreach ($supervisorSalesMenus as $menuKey) {
                 DB::table('tb_user_menu_access')->insert([
                     'id_user' => $user->id,
                     'menu_key' => $menuKey,
@@ -72,7 +80,7 @@ class AdminPenggunaController extends Controller
             'username' => 'required|string|unique:tb_user,username,' . $request->id,
             'nama_user' => 'required|string',
             'password' => 'nullable|string',
-            'level' => 'required|string|in:admin,kasir,teknisi,sales,mitra,noc,user',
+            'level' => 'required|string|in:admin,kasir,teknisi,sales,supervisor_sales,mitra,noc,user',
             'phone_number' => 'required_unless:level,user|nullable|string',
         ]);
 

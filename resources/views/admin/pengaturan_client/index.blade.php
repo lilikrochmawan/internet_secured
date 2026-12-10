@@ -145,6 +145,7 @@
     .role-kasir { background-color: #f0fdf4; color: #166534; }
     .role-teknisi { background-color: #eff6ff; color: #1e40af; }
     .role-sales { background-color: #fffbeb; color: #b45309; }
+    .role-supervisor-sales { background-color: #fef3c7; color: #92400e; }
     .role-mitra { background-color: #faf5ff; color: #6b21a8; }
     .role-noc { background-color: #ecfeff; color: #0891b2; }
 
@@ -418,8 +419,9 @@
                                     elseif ($u->level == 'kasir') $roleClass = 'role-kasir';
                                     elseif ($u->level == 'teknisi') $roleClass = 'role-teknisi';
                                     elseif ($u->level == 'sales') $roleClass = 'role-sales';
+                                    elseif ($u->level == 'supervisor_sales') $roleClass = 'role-supervisor-sales';
                                 @endphp
-                                <span class="role-badge {{ $roleClass }}">{{ $u->level == 'teknisi' ? 'teknisi lapangan' : $u->level }}</span>
+                                <span class="role-badge {{ $roleClass }}">{{ $u->level == 'teknisi' ? 'teknisi lapangan' : ($u->level == 'supervisor_sales' ? 'Supervisor Sales' : $u->level) }}</span>
                             </td>
                             <td style="padding: 14px; max-width: 350px;">
                                 @if($u->level == 'admin')
@@ -689,6 +691,7 @@
                         <option value="kasir">Kasir</option>
                         <option value="teknisi">Teknisi Lapangan</option>
                         <option value="sales">Sales</option>
+                        <option value="supervisor_sales">Supervisor Sales</option>
                         <option value="mitra">Mitra</option>
                     </select>
                 </div>

@@ -476,7 +476,7 @@
                             @endif
                         </td>
                         <td align="center">
-                            @if(!in_array(Auth::user()->level, ['teknisi', 'mitra', 'sales']))
+                            @if(!in_array(Auth::user()->level, ['teknisi', 'mitra', 'sales', 'supervisor_sales']))
                                 @if($k->status_keluhan == 'menunggu')
                                     <div style="display: flex; gap: 8px; justify-content: center; flex-wrap: wrap;">
                                         <button type="button" class="btn btn-info open-assign-modal" data-id="{{ $k->id_keluhan }}" data-tiket="{{ $k->nomor_tiket }}">

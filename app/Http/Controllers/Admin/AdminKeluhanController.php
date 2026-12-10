@@ -17,7 +17,7 @@ class AdminKeluhanController extends Controller
         
         $query = Keluhan::with(['pelanggan', 'teknisi']);
         
-        if (in_array($user->level, ['mitra', 'sales'])) {
+        if (in_array($user->level, ['mitra', 'sales', 'supervisor_sales'])) {
             $query->where(function($q) use ($user) {
                 // Rule 1: Tiket yang dibuatnya sendiri (termasuk maintenance / id_pelanggan null)
                 $q->where('tbl_keluhan.user_id', $user->id)
@@ -196,7 +196,7 @@ class AdminKeluhanController extends Controller
                   ->orWhere('assign_to_all', 1);
             });
             $title = 'Laporan Keluhan & Tiket Anda (' . $user->nama_user . ')';
-        } elseif (in_array($user->level, ['mitra', 'sales'])) {
+        } elseif (in_array($user->level, ['mitra', 'sales', 'supervisor_sales'])) {
             $query->where(function($q) use ($user) {
                 // Rule 1: Tiket yang dibuatnya sendiri (termasuk maintenance / id_pelanggan null)
                 $q->where('tbl_keluhan.user_id', $user->id)

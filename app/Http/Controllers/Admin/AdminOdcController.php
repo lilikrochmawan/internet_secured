@@ -116,6 +116,10 @@ class AdminOdcController extends Controller
 
     public function getCoordinates()
     {
+        if (in_array(strtolower((string) (auth()->user()->level ?? '')), ['sales', 'supervisor_sales'], true)) {
+            return response()->json([]);
+        }
+
         $odcs = Odc::with('parentOdc')->get();
         $coordinates = [];
 

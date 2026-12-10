@@ -513,7 +513,7 @@
                 <i class="fa-solid fa-truck-ramp-box"></i>
                 <span>Daftar Order Pemasangan Baru</span>
             </div>
-            @if(in_array(Auth::user()->level, ['admin', 'noc', 'sales', 'mitra']))
+            @if(in_array(Auth::user()->level, ['admin', 'noc', 'sales', 'supervisor_sales', 'mitra']))
                 <button type="button" class="btn btn-primary" onclick="openAddOrderModal()" style="padding: 8px 16px; font-size: 0.85rem; font-weight: 600; border-radius: 10px; display: inline-flex; align-items: center; gap: 8px;">
                     <i class="fa-solid fa-plus"></i> Tambah Pemasangan Baru
                 </button>
@@ -1169,8 +1169,8 @@
     </div>
 </div>
 
-<!-- Modal Form Pemasangan Baru (Admin, NOC, Sales & Mitra) -->
-@if(in_array(Auth::user()->level, ['admin', 'noc', 'sales', 'mitra']))
+<!-- Modal Form Pemasangan Baru (Admin, NOC, Sales, Supervisor Sales & Mitra) -->
+@if(in_array(Auth::user()->level, ['admin', 'noc', 'sales', 'supervisor_sales', 'mitra']))
 <div class="modal" id="addOrderModal" style="z-index: 10006;">
     <div class="modal-content" style="width: min(600px, 95vw); max-width: 600px;">
         <div class="modal-header" style="background: var(--primary-gradient); color: white; padding: 20px 24px; display: flex; align-items: center; justify-content: space-between;">

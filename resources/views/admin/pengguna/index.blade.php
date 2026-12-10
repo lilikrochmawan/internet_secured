@@ -275,6 +275,8 @@
                                 <span class="badge badge-teknisi">Teknisi Lapangan</span>
                             @elseif($u->level == 'sales')
                                 <span class="badge" style="background-color: #fffbeb; color: #b45309;">Sales</span>
+                            @elseif($u->level == 'supervisor_sales')
+                                <span class="badge" style="background-color: #fef3c7; color: #92400e;">Supervisor Sales</span>
                             @elseif($u->level == 'mitra')
                                 <span class="badge" style="background-color: #faf5ff; color: #6b21a8;">Mitra</span>
                             @else
@@ -464,6 +466,7 @@
                         <option value="kasir">Kasir (Kelola Transaksi & Keuangan)</option>
                         <option value="teknisi">Teknisi Lapangan (Kelola Gangguan & Mikrotik)</option>
                         <option value="sales">Sales</option>
+                        <option value="supervisor_sales">Supervisor Sales</option>
                         <option value="mitra">Mitra</option>
                     </select>
                 </div>
@@ -518,6 +521,7 @@
                         <option value="kasir">Kasir</option>
                         <option value="teknisi">Teknisi Lapangan</option>
                         <option value="sales">Sales</option>
+                        <option value="supervisor_sales">Supervisor Sales</option>
                         <option value="mitra">Mitra</option>
                         <option value="user">Pelanggan</option>
                     </select>

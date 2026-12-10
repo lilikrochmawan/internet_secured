@@ -273,7 +273,7 @@ class TagihanService
                 $q->whereNull('manual_invoice')->orWhere('manual_invoice', 0);
             })
             ->where(function ($q) {
-                $q->whereNull('status_bayar')->orWhereIn('status_bayar', [0, '0', 'belum', '']);
+                $q->whereNull('status_bayar')->orWhere('status_bayar', 0);
             })
             ->update(['jatuh_tempo' => $nextJatuhTempo]);
     }

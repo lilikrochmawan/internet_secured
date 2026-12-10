@@ -83,7 +83,7 @@ class AdminOrderPemasanganController extends Controller
         }
 
         // Fetch orders based on role
-        if (in_array($user->level, ['sales', 'mitra', 'kasir', 'teknisi'])) {
+        if (in_array($user->level, ['sales', 'supervisor_sales', 'mitra', 'kasir', 'teknisi'])) {
             if ($user->level === 'teknisi') {
                 // Show orders created by the technician, assigned to the technician, or unassigned (id_teknisi = 0) with approved status
                 $orders = OrderPemasangan::with(['sales', 'teknisi', 'paketDetail'])

@@ -130,6 +130,7 @@ class AdminOdpController extends Controller
 
     public function getCoordinates()
     {
+        $isSupervisorSales = strtolower((string) (auth()->user()->level ?? '')) === 'supervisor_sales';
         $odps = Odp::with(['odcDetail', 'pelanggans', 'parentOdp'])->get();
         $coordinates = [];
 
@@ -150,11 +151,11 @@ class AdminOdpController extends Controller
                         'nama_odp' => $row->nama_odp,
                         'port_odp' => $row->port_odp,
                         'redaman' => $row->redaman ?? '-',
-                        'nama_odc' => $row->odcDetail->nama_odc ?? 'N/A',
-                        'id_odc' => $row->odc,
-                        'has_ratio' => $row->has_ratio,
-                        'parent_odp_id' => $row->parent_odp_id,
-                        'parent_odp_name' => $row->parentOdp->nama_odp ?? null,
+                        'nama_odc' => $isSupervisorSales ? null : ($row->odcDetail->nama_odc ?? 'N/A'),
+                        'id_odc' => $isSupervisorSales ? null : $row->odc,
+                        'has_ratio' => $isSupervisorSales ? 0 : $row->has_ratio,
+                        'parent_odp_id' => $isSupervisorSales ? null : $row->parent_odp_id,
+                        'parent_odp_name' => $isSupervisorSales ? null : ($row->parentOdp->nama_odp ?? null),
                         'clients' => $clientsList,
                         'lat' => floatval(trim($coord_parts[0])),
                         'lng' => floatval(trim($coord_parts[1]))

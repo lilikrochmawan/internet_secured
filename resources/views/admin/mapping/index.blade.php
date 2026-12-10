@@ -301,9 +301,15 @@
 @endsection
 
 @section('content')
+@php
+    $userLevel = strtolower(Auth::user()->level ?? '');
+    $isSalesOnly = ($userLevel === 'sales');
+    $isSupervisorSales = ($userLevel === 'supervisor_sales');
+    $hideOdc = in_array($userLevel, ['sales', 'supervisor_sales'], true);
+@endphp
 <!-- Stats Cards -->
-<div class="stats-grid" @if(Auth::user()->level == 'sales') style="grid-template-columns: 1fr;" @endif>
-    @if(Auth::user()->level != 'sales')
+<div class="stats-grid" @if($isSalesOnly) style="grid-template-columns: 1fr;" @elseif($isSupervisorSales) style="grid-template-columns: repeat(2, 1fr);" @endif>
+    @if(!$hideOdc)
     <!-- Card ODC -->
     <div class="stat-card">
         <div class="stat-info">
@@ -327,7 +333,7 @@
         </div>
     </div>
 
-    @if(Auth::user()->level != 'sales')
+    @if(!$isSalesOnly)
     <!-- Card Pelanggan -->
     <div class="stat-card">
         <div class="stat-info">
@@ -373,8 +379,8 @@
     <div class="filter-panel">
         <span style="font-size: 0.85rem; font-weight: 700; color: var(--text-dark); margin-right: 8px;">Tampilkan:</span>
         
-        <label style="display:{{ Auth::user()->level == 'sales' ? 'none' : 'flex' }}; align-items:center; gap:6px; font-size:0.85rem; font-weight:600; cursor:pointer; color:#1e293b;">
-            <input type="checkbox" id="chk-odc" {{ Auth::user()->level == 'sales' ? '' : 'checked' }} style="width:16px; height:16px; accent-color:#2563eb;">
+        <label style="display:{{ $hideOdc ? 'none' : 'flex' }}; align-items:center; gap:6px; font-size:0.85rem; font-weight:600; cursor:pointer; color:#1e293b;">
+            <input type="checkbox" id="chk-odc" {{ $hideOdc ? '' : 'checked' }} style="width:16px; height:16px; accent-color:#2563eb;">
             <span>ODC (Biru)</span>
         </label>
         
@@ -383,13 +389,13 @@
             <span>ODP (Hijau)</span>
         </label>
         
-        <label style="display:{{ Auth::user()->level == 'sales' ? 'none' : 'flex' }}; align-items:center; gap:6px; font-size:0.85rem; font-weight:600; cursor:pointer; color:#1e293b;">
-            <input type="checkbox" id="chk-pelanggan" {{ Auth::user()->level == 'sales' ? '' : 'checked' }} style="width:16px; height:16px; accent-color:#8b5cf6;">
+        <label style="display:{{ $isSalesOnly ? 'none' : 'flex' }}; align-items:center; gap:6px; font-size:0.85rem; font-weight:600; cursor:pointer; color:#1e293b;">
+            <input type="checkbox" id="chk-pelanggan" {{ $isSalesOnly ? '' : 'checked' }} style="width:16px; height:16px; accent-color:#8b5cf6;">
             <span>Pelanggan (Ungu)</span>
         </label>
 
-        <label style="display:{{ Auth::user()->level == 'sales' ? 'none' : 'flex' }}; align-items:center; gap:6px; font-size:0.85rem; font-weight:700; cursor:pointer; color:#4f46e5; margin-left: 10px;">
-            <input type="checkbox" id="chk-topology" {{ Auth::user()->level == 'sales' ? '' : 'checked' }} style="width:16px; height:16px; accent-color:#4f46e5;">
+        <label style="display:{{ $hideOdc ? 'none' : 'flex' }}; align-items:center; gap:6px; font-size:0.85rem; font-weight:700; cursor:pointer; color:#4f46e5; margin-left: 10px;">
+            <input type="checkbox" id="chk-topology" {{ $isSalesOnly ? '' : 'checked' }} style="width:16px; height:16px; accent-color:#4f46e5;">
             <span>Jalur Topologi (ODC &rarr; ODP &rarr; Client)</span>
         </label>
     </div>
@@ -612,10 +618,14 @@ maxNativeZoom: 21,
                     </button>
                 </h4>
                 <div id="legend-items-wrapper" style="border-top:1px solid #e2e8f0; padding-top:6px; margin-top:6px; display: ${displayStyle};">
+                    @if(!$hideOdc)
                     <div class="legend-item"><span class="legend-color" style="background-color:#ef4444;"></span><span>ODC Utama</span></div>
                     <div class="legend-item"><span class="legend-color" style="background-color:#2563eb;"></span><span>ODC Distribusi</span></div>
+                    @endif
                     <div class="legend-item"><span class="legend-color" style="background-color:#10b981;"></span><span>Splitter ODP</span></div>
+                    @if(!$isSalesOnly)
                     <div class="legend-item"><span class="legend-color" style="background-color:#8b5cf6;"></span><span>Pelanggan (Client)</span></div>
+                    @endif
                 </div>
             `;
             return div;
@@ -689,7 +699,7 @@ maxNativeZoom: 21,
         if (document.getElementById('chk-odp').checked) {
             odpCoordinates.forEach(o => {
                 var clientsHtml = "";
-                @if(Auth::user()->level == 'sales')
+                @if($isSalesOnly)
                     clientsHtml = `<div style="margin-top: 8px; border-top: 1px solid #e2e8f0; padding-top: 6px;">
                         <strong style="color: #475569; font-size: 0.8rem;">Client Terhubung: ${o.clients ? o.clients.length : 0} Pelanggan</strong>
                     </div>`;
@@ -721,8 +731,10 @@ maxNativeZoom: 21,
                 }).bindPopup(`
                     <div style="font-family:'Inter',sans-serif; font-size:0.85rem; line-height:1.4; min-width: 220px;">
                         <h4 style="font-family:'Outfit',sans-serif; margin:0 0 6px 0; color:#10b981; font-size:0.95rem;">[ODP] ${o.nama_odp}</h4>
+                        @if(!$hideOdc)
                         <strong>ODC Induk:</strong> <span id="odp-odc-text-${o.id_odp}">${o.nama_odc}</span>
                         ${canEditTopology ? `<i class="fa-solid fa-pencil" style="color: #2563eb; cursor: pointer; margin-left: 6px; background: #dbeafe; padding: 3px 6px; border-radius: 4px; font-size: 0.75rem;" onclick="openEditOdpOdcModal(${o.id_odp}, ${o.id_odc || 'null'}, '${escapeQuotes(o.nama_odp)}')" title="Ubah ODC Terhubung"></i>` : ''}<br>
+                        @endif
                         <strong>Kapasitas Port:</strong> ${o.port_odp} Port<br>
                         <strong>Redaman ODP:</strong> <span style="color:#ea580c; font-weight:600;">${o.redaman}</span><br>
                         ${clientsHtml}
@@ -764,6 +776,7 @@ maxNativeZoom: 21,
 
         // 4. Draw Lines (Topology)
         if (document.getElementById('chk-topology').checked) {
+            @if(!$hideOdc)
             // Draw ODC Induk -> Sub ODC lines
             odcCoordinates.forEach(o => {
                 if (o.parent_id) {
@@ -806,6 +819,7 @@ maxNativeZoom: 21,
                     }
                 }
             });
+            @endif
 
             // Draw ODP -> Client lines
             window.pelangganCoordinatesData.forEach(pel => {

@@ -12,11 +12,12 @@ class AdminMapController extends Controller
 {
     public function index(Request $request)
     {
-        $totalOdc = Odc::whereNotNull('location')->where('location', '<>', '')->count();
+        $hideOdc = in_array(strtolower((string) (auth()->user()->level ?? '')), ['sales', 'supervisor_sales'], true);
+        $totalOdc = $hideOdc ? 0 : Odc::whereNotNull('location')->where('location', '<>', '')->count();
         $totalOdp = Odp::whereNotNull('location')->where('location', '<>', '')->count();
         $totalPelanggan = Pelanggan::whereNotNull('location')->where('location', '<>', '')->count();
         $odps = Odp::withCount('pelanggans')->orderBy('nama_odp', 'asc')->get();
-        $allOdcs = Odc::orderBy('nama_odc', 'asc')->get();
+        $allOdcs = $hideOdc ? collect() : Odc::orderBy('nama_odc', 'asc')->get();
 
         return view('admin.mapping.index', compact('totalOdc', 'totalOdp', 'totalPelanggan', 'odps', 'allOdcs'));
     }
