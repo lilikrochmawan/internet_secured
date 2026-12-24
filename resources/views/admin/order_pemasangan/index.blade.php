@@ -2877,11 +2877,29 @@ maxNativeZoom: 21,
             alert("Geolocation tidak didukung oleh browser ini.");
         }
     }
-    window.allPakets = [
-        @foreach($pakets as $p)
-        { id: "{{ $p->id_paket }}", nama: "{{ $p->nama_paket }}", harga: "{{ number_format($p->harga, 0, ',', '.') }}", profile: "{{ $p->id_pmikrotik }}" },
-        @endforeach
-    ];
+    window.allPakets = @json($pakets->map(function($p) {
+        return [
+            'id' => (string) $p->id_paket,
+            'nama' => $p->nama_paket,
+            'harga' => number_format($p->harga, 0, ',', '.'),
+            'profile' => trim((string) ($p->id_pmikrotik ?? '')),
+        ];
+    })->values());
+
+    function populateOrderPaketsFallback(paketSelect) {
+        let html = '<option value="">-- Pilih Paket --</option>';
+        window.allPakets.forEach(p => {
+            html += `<option value="${p.id}">${p.nama} (${p.harga} / Bulan)</option>`;
+        });
+        if (window.allPakets.length === 0) {
+            html = '<option value="">-- Belum ada data paket --</option>';
+        }
+        paketSelect.innerHTML = html;
+        paketSelect.disabled = (window.allPakets.length === 0);
+        if (window.requestedPaket) {
+            paketSelect.value = String(window.requestedPaket);
+        }
+    }
 
     function filterPaketByMikrotik(mikrotikId) {
         const paketSelect = document.getElementById('paket');
@@ -2903,19 +2921,27 @@ maxNativeZoom: 21,
             })
             .then(data => {
                 if (data.success) {
-                    const profiles = data.profiles; // array of strings
+                    const normalizedProfiles = (data.profiles || []).map(prof => String(prof).trim().toLowerCase());
                     let html = '<option value="">-- Pilih Paket --</option>';
+                    let matchedOptions = '';
+                    let otherOptions = '';
                     let count = 0;
+
                     window.allPakets.forEach(p => {
-                        // Check if the package's profile exists in this mikrotik's profiles
-                        if (profiles.includes(p.profile)) {
-                            html += `<option value="${p.id}">${p.nama} (${p.harga} / Bulan)</option>`;
-                            count++;
+                        const normalizedPkgProfile = String(p.profile || '').trim().toLowerCase();
+                        const isMatch = normalizedPkgProfile !== '' && normalizedProfiles.includes(normalizedPkgProfile);
+                        if (isMatch) {
+                            matchedOptions += `<option value="${p.id}">${p.nama} (${p.harga} / Bulan)</option>`;
+                        } else {
+                            otherOptions += `<option value="${p.id}">${p.nama} (${p.harga} / Bulan)</option>`;
                         }
+                        count++;
                     });
 
+                    html += matchedOptions + otherOptions;
+
                     if (count === 0) {
-                        html = '<option value="">-- Tidak ada paket yang sesuai di Mikrotik ini --</option>';
+                        html = '<option value="">-- Belum ada data paket --</option>';
                     }
                     
                     paketSelect.innerHTML = html;
@@ -2923,16 +2949,14 @@ maxNativeZoom: 21,
 
                     // Re-select the requested paket if available
                     if (window.requestedPaket) {
-                        paketSelect.value = window.requestedPaket;
+                        paketSelect.value = String(window.requestedPaket);
                     }
                 } else {
-                    paketSelect.innerHTML = '<option value="">Gagal memuat profil</option>';
-                    alert(data.message || 'Gagal memuat profil Mikrotik.');
+                    populateOrderPaketsFallback(paketSelect);
                 }
             })
-            .catch(err => {
-                paketSelect.innerHTML = '<option value="">Error memuat profil</option>';
-                alert('Terjadi kesalahan saat memuat profil: ' + err.message);
+            .catch(() => {
+                populateOrderPaketsFallback(paketSelect);
             });
     }
 </script>

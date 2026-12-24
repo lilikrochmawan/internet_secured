@@ -21,14 +21,14 @@ class AdminPaketController extends Controller
         $request->validate([
             'nama_paket' => 'required|string',
             'harga' => 'required|numeric',
-            'id_pmikrotik' => 'nullable|string',
+            'id_pmikrotik' => 'nullable|string|max:100',
         ]);
 
         Paket::create([
-            'nama_paket' => htmlspecialchars(strip_tags($request->nama_paket)),
+            'nama_paket' => htmlspecialchars(strip_tags(trim($request->nama_paket))),
             'harga' => $request->harga,
             'ppn' => $request->ppn ?? 0,
-            'id_pmikrotik' => $request->id_pmikrotik ?? '',
+            'id_pmikrotik' => trim((string) ($request->id_pmikrotik ?? '')),
         ]);
 
         return redirect()->route('admin.paket.index')->with('success', 'Paket internet berhasil ditambahkan!');
@@ -40,15 +40,15 @@ class AdminPaketController extends Controller
             'id_paket' => 'required|integer',
             'nama_paket' => 'required|string',
             'harga' => 'required|numeric',
-            'id_pmikrotik' => 'nullable|string',
+            'id_pmikrotik' => 'nullable|string|max:100',
         ]);
 
         $paket = Paket::findOrFail($request->id_paket);
         $paket->update([
-            'nama_paket' => htmlspecialchars(strip_tags($request->nama_paket)),
+            'nama_paket' => htmlspecialchars(strip_tags(trim($request->nama_paket))),
             'harga' => $request->harga,
             'ppn' => $request->ppn ?? 0,
-            'id_pmikrotik' => $request->id_pmikrotik ?? '',
+            'id_pmikrotik' => trim((string) ($request->id_pmikrotik ?? '')),
         ]);
 
         return redirect()->route('admin.paket.index')->with('success', 'Paket internet berhasil diubah!');

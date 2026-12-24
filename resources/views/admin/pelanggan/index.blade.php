@@ -1820,11 +1820,31 @@ maxNativeZoom: 21,
             this.submit();
         }
     });
-    window.allPakets = [
-        @foreach($pakets as $p)
-        { id: "{{ $p->id_paket }}", nama: "{{ $p->nama_paket }}", harga: "{{ number_format($p->harga, 0, ',', '.') }}", profile: "{{ $p->id_pmikrotik }}" },
-        @endforeach
-    ];
+    window.allPakets = @json($pakets->map(function($p) {
+        return [
+            'id' => (string) $p->id_paket,
+            'nama' => $p->nama_paket,
+            'harga' => number_format($p->harga, 0, ',', '.'),
+            'profile' => trim((string) ($p->id_pmikrotik ?? '')),
+        ];
+    })->values());
+
+    function populateAllPaketsFallback(paketSelect, type, oldValue) {
+        let html = (type === 'add') ? '<option value="">-- Pilih Paket --</option>' : '';
+        window.allPakets.forEach(p => {
+            const isSelected = (p.id == oldValue) ? 'selected' : '';
+            html += `<option value="${p.id}" ${isSelected}>${p.nama} (Rp ${p.harga})</option>`;
+        });
+        if (window.allPakets.length === 0) {
+            html = '<option value="">-- Belum ada data paket --</option>';
+        }
+        paketSelect.innerHTML = html;
+        paketSelect.disabled = (window.allPakets.length === 0);
+        if (type === 'edit' && window.requestedEditPaket) {
+            paketSelect.value = String(window.requestedEditPaket);
+            window.requestedEditPaket = null;
+        }
+    }
 
     function onMikrotikChange(type, deviceId) {
         if (type === 'add') {
@@ -1840,7 +1860,9 @@ maxNativeZoom: 21,
             return;
         }
 
-        const oldValue = paketSelect.value;
+        const oldValue = (type === 'edit' && window.requestedEditPaket)
+            ? String(window.requestedEditPaket)
+            : paketSelect.value;
         paketSelect.disabled = true;
         paketSelect.innerHTML = '<option value="">Sedang memuat profil...</option>';
 
@@ -1855,37 +1877,44 @@ maxNativeZoom: 21,
             })
             .then(data => {
                 if (data.success) {
-                    const profiles = data.profiles; // array of strings
+                    const normalizedProfiles = (data.profiles || []).map(prof => String(prof).trim().toLowerCase());
                     let html = (type === 'add') ? '<option value="">-- Pilih Paket --</option>' : '';
+                    let matchedOptions = '';
+                    let otherOptions = '';
                     let count = 0;
+
                     window.allPakets.forEach(p => {
-                        // Check if the package's profile exists in this mikrotik's profiles
-                        if (profiles.includes(p.profile)) {
-                            const isSelected = (p.id == oldValue) ? 'selected' : '';
-                            html += `<option value="${p.id}" ${isSelected}>${p.nama} (Rp ${p.harga})</option>`;
-                            count++;
+                        const isSelected = (p.id == oldValue) ? 'selected' : '';
+                        const normalizedPkgProfile = String(p.profile || '').trim().toLowerCase();
+                        const isMatch = normalizedPkgProfile !== '' && normalizedProfiles.includes(normalizedPkgProfile);
+
+                        if (isMatch) {
+                            matchedOptions += `<option value="${p.id}" ${isSelected}>${p.nama} (Rp ${p.harga})</option>`;
+                        } else {
+                            otherOptions += `<option value="${p.id}" ${isSelected}>${p.nama} (Rp ${p.harga})</option>`;
                         }
+                        count++;
                     });
 
+                    html += matchedOptions + otherOptions;
+
                     if (count === 0) {
-                        html = '<option value="">-- Tidak ada paket yang sesuai di Mikrotik ini --</option>';
+                        html = '<option value="">-- Belum ada data paket --</option>';
                     }
                     
                     paketSelect.innerHTML = html;
                     paketSelect.disabled = (count === 0);
                     
                     if (type === 'edit' && window.requestedEditPaket) {
-                        paketSelect.value = window.requestedEditPaket;
+                        paketSelect.value = String(window.requestedEditPaket);
                         window.requestedEditPaket = null; // reset it
                     }
                 } else {
-                    paketSelect.innerHTML = '<option value="">Gagal memuat profil</option>';
-                    alert(data.message || 'Gagal memuat profil Mikrotik.');
+                    populateAllPaketsFallback(paketSelect, type, oldValue);
                 }
             })
-            .catch(err => {
-                paketSelect.innerHTML = '<option value="">Error memuat profil</option>';
-                alert('Terjadi kesalahan saat memuat profil: ' + err.message);
+            .catch(() => {
+                populateAllPaketsFallback(paketSelect, type, oldValue);
             });
     }
 
