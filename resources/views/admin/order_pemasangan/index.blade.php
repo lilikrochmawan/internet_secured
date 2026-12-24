@@ -2877,14 +2877,17 @@ maxNativeZoom: 21,
             alert("Geolocation tidak didukung oleh browser ini.");
         }
     }
-    window.allPakets = @json($pakets->map(function($p) {
-        return [
-            'id' => (string) $p->id_paket,
-            'nama' => $p->nama_paket,
-            'harga' => number_format($p->harga, 0, ',', '.'),
-            'profile' => trim((string) ($p->id_pmikrotik ?? '')),
-        ];
-    })->values());
+    @php
+        $allPaketsJson = $pakets->map(function($p) {
+            return [
+                'id' => (string) $p->id_paket,
+                'nama' => $p->nama_paket,
+                'harga' => number_format($p->harga, 0, ',', '.'),
+                'profile' => trim((string) ($p->id_pmikrotik ?? '')),
+            ];
+        })->values();
+    @endphp
+    window.allPakets = @json($allPaketsJson);
 
     function populateOrderPaketsFallback(paketSelect) {
         let html = '<option value="">-- Pilih Paket --</option>';

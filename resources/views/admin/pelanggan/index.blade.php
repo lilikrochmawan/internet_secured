@@ -1820,14 +1820,17 @@ maxNativeZoom: 21,
             this.submit();
         }
     });
-    window.allPakets = @json($pakets->map(function($p) {
-        return [
-            'id' => (string) $p->id_paket,
-            'nama' => $p->nama_paket,
-            'harga' => number_format($p->harga, 0, ',', '.'),
-            'profile' => trim((string) ($p->id_pmikrotik ?? '')),
-        ];
-    })->values());
+    @php
+        $allPaketsJson = $pakets->map(function($p) {
+            return [
+                'id' => (string) $p->id_paket,
+                'nama' => $p->nama_paket,
+                'harga' => number_format($p->harga, 0, ',', '.'),
+                'profile' => trim((string) ($p->id_pmikrotik ?? '')),
+            ];
+        })->values();
+    @endphp
+    window.allPakets = @json($allPaketsJson);
 
     function populateAllPaketsFallback(paketSelect, type, oldValue) {
         let html = (type === 'add') ? '<option value="">-- Pilih Paket --</option>' : '';
