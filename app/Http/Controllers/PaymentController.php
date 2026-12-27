@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Pgate;
 use App\Models\Pelanggan;
 use App\Models\SaldoMutasi;
+use App\Services\DuitkuService;
 use App\Services\TagihanService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -15,7 +16,8 @@ use Illuminate\Support\Facades\Log;
 class PaymentController extends Controller
 {
     public function __construct(
-        private TagihanService $tagihanService
+        private TagihanService $tagihanService,
+        private DuitkuService $duitkuService
     ) {
     }
 
@@ -69,6 +71,7 @@ class PaymentController extends Controller
         $totalPayment = $subtotal + $adminFee;
 
         $pgate = Pgate::first();
+        $activeProvider = strtolower((string) ($pgate?->provider ?? 'midtrans'));
         $clientKey = $pgate?->tclientkey;
         $serverKey = $pgate?->tserverkey;
 
@@ -99,6 +102,7 @@ class PaymentController extends Controller
             'subtotal' => $subtotal,
             'adminFee' => $adminFee,
             'totalPayment' => $totalPayment,
+            'activeProvider' => $activeProvider,
             'clientKey' => $clientKey,
             'snapJsUrl' => $snapJsUrl,
             'isSandbox' => $isSandbox,
@@ -121,23 +125,34 @@ class PaymentController extends Controller
         }
 
         $pgate = Pgate::first();
-        if (!$pgate || !$pgate->tclientkey || !$pgate->tserverkey) {
-            return response()->json(['error' => 'Koneksi Midtrans belum tersedia.'], 500);
+        if (!$pgate) {
+            return response()->json(['error' => 'Konfigurasi Payment Gateway belum tersedia.'], 500);
         }
 
-        $clientKey = trim($pgate->tclientkey);
-        $serverKey = trim($pgate->tserverkey);
+        $provider = strtolower((string) ($pgate->provider ?? 'midtrans'));
+        if ($provider === 'midtrans') {
+            if (!$pgate->tclientkey || !$pgate->tserverkey) {
+                return response()->json(['error' => 'Koneksi Midtrans belum tersedia.'], 500);
+            }
 
-        $usingSandboxClient = str_starts_with($clientKey, 'SB-');
-        $usingSandboxServer = str_starts_with($serverKey, 'SB-');
+            $clientKey = trim($pgate->tclientkey);
+            $serverKey = trim($pgate->tserverkey);
 
-        if ($usingSandboxClient !== $usingSandboxServer) {
-            return response()->json([
-                'error' => 'Sandbox/production key tidak konsisten.',
-                'message' => 'Pastikan client key dan server key berasal dari mode yang sama (keduanya sandbox atau keduanya production).',
-                'client_key' => $clientKey,
-                'server_key' => $serverKey,
-            ], 500);
+            $usingSandboxClient = str_starts_with($clientKey, 'SB-');
+            $usingSandboxServer = str_starts_with($serverKey, 'SB-');
+
+            if ($usingSandboxClient !== $usingSandboxServer) {
+                return response()->json([
+                    'error' => 'Sandbox/production key tidak konsisten.',
+                    'message' => 'Pastikan client key dan server key berasal dari mode yang sama (keduanya sandbox atau keduanya production).',
+                    'client_key' => $clientKey,
+                    'server_key' => $serverKey,
+                ], 500);
+            }
+        } else {
+            if (empty($pgate->duitku_merchant_code) || empty($pgate->duitku_api_key)) {
+                return response()->json(['error' => 'Koneksi Duitku belum tersedia.'], 500);
+            }
         }
 
         $pelangganIds = $this->tagihanService->getPelangganIdsByPhone($pelanggan->no_telp);
@@ -254,6 +269,52 @@ class PaymentController extends Controller
             $orderId = 'tagihan-' . $pelanggan->id_pelanggan . '-' . time();
         }
 
+        if ($provider === 'duitku') {
+            $duitkuMethod = $this->duitkuService->mapPaymentMethod($pgate, $feeType, $paymentMethod);
+            $duitkuItems = [];
+            if (!($useSaldo && $saldoDeduct > 0)) {
+                foreach ($items as $it) {
+                    $duitkuItems[] = [
+                        'name' => mb_substr((string) $it['name'], 0, 50),
+                        'price' => (int) $it['price'],
+                        'quantity' => (int) $it['quantity'],
+                    ];
+                }
+            }
+
+            $res = $this->duitkuService->createTransaction($pgate, [
+                'merchantOrderId' => $orderId,
+                'paymentAmount' => (int) $totalPayment,
+                'paymentMethod' => $duitkuMethod,
+                'productDetails' => 'Pembayaran Tagihan Internet - ' . $pelanggan->nama_pelanggan,
+                'customerVaName' => $pelanggan->nama_pelanggan,
+                'email' => $user->email ?: ($pelanggan->kode_pelanggan . '@pelanggan.local'),
+                'phoneNumber' => $pelanggan->no_telp,
+                'callbackUrl' => route('payment.duitku_callback'),
+                'returnUrl' => route('dashboard', ['duitku_order_id' => $orderId]),
+                'itemDetails' => $duitkuItems,
+                'customerDetail' => [
+                    'firstName' => $pelanggan->nama_pelanggan,
+                    'email' => $user->email ?: ($pelanggan->kode_pelanggan . '@pelanggan.local'),
+                    'phoneNumber' => $pelanggan->no_telp,
+                ],
+            ]);
+
+            if (!$res['success']) {
+                return response()->json([
+                    'error' => $res['message'] ?? 'Gagal membuat transaksi Duitku.',
+                    'response' => $res['response'] ?? null,
+                ], 500);
+            }
+
+            return response()->json([
+                'provider' => 'duitku',
+                'payment_url' => $res['paymentUrl'],
+                'reference' => $res['reference'],
+                'order_id' => $orderId,
+            ]);
+        }
+
         // URL notification diarahkan ke route Laravel native
         $notificationUrl = route('payment.notification');
 
@@ -324,11 +385,59 @@ class PaymentController extends Controller
         $nominal = (int) $request->nominal;
 
         $pgate = Pgate::first();
-        if (!$pgate || !$pgate->tclientkey || !$pgate->tserverkey) {
+        if (!$pgate) {
+            return response()->json(['error' => 'Konfigurasi Payment Gateway belum tersedia.'], 500);
+        }
+
+        $provider = strtolower((string) ($pgate->provider ?? 'midtrans'));
+        $orderId = 'TOPUP-' . $pelanggan->id_pelanggan . '-' . time();
+
+        if ($provider === 'duitku') {
+            $res = $this->duitkuService->createTransaction($pgate, [
+                'merchantOrderId' => $orderId,
+                'paymentAmount' => $nominal,
+                'paymentMethod' => trim((string) ($pgate->duitku_qris_method ?: 'SP')),
+                'productDetails' => 'Top Up Saldo Akun Pelanggan - ' . $pelanggan->nama_pelanggan,
+                'customerVaName' => $pelanggan->nama_pelanggan,
+                'email' => $user->email ?: ($pelanggan->kode_pelanggan . '@pelanggan.local'),
+                'phoneNumber' => $pelanggan->no_telp,
+                'callbackUrl' => route('payment.duitku_callback'),
+                'returnUrl' => route('dashboard', ['duitku_topup_order_id' => $orderId]),
+                'itemDetails' => [
+                    [
+                        'name' => 'Top Up Saldo Akun Pelanggan',
+                        'price' => $nominal,
+                        'quantity' => 1,
+                    ],
+                ],
+                'customerDetail' => [
+                    'firstName' => $pelanggan->nama_pelanggan,
+                    'email' => $user->email ?: ($pelanggan->kode_pelanggan . '@pelanggan.local'),
+                    'phoneNumber' => $pelanggan->no_telp,
+                ],
+            ]);
+
+            if (!$res['success']) {
+                return response()->json([
+                    'error' => $res['message'] ?? 'Gagal membuat transaksi Top Up Duitku.',
+                    'response' => $res['response'] ?? null,
+                ], 500);
+            }
+
+            session(['last_topup_order_id' => $orderId]);
+            return response()->json([
+                'provider' => 'duitku',
+                'payment_url' => $res['paymentUrl'],
+                'reference' => $res['reference'],
+                'order_id' => $orderId,
+                'nominal' => $nominal,
+            ]);
+        }
+
+        if (!$pgate->tclientkey || !$pgate->tserverkey) {
             return response()->json(['error' => 'Koneksi Midtrans belum tersedia.'], 500);
         }
 
-        $orderId = 'TOPUP-' . $pelanggan->id_pelanggan . '-' . time();
         $notificationUrl = route('payment.notification');
 
         $payload = [
@@ -417,9 +526,34 @@ class PaymentController extends Controller
             ]);
         }
 
-        // Verifikasi ke Midtrans API secara langsung menggunakan Server Key
+        // Verifikasi ke Payment Gateway aktif (Duitku atau Midtrans)
         $pgate = Pgate::first();
-        if (!$pgate || !$pgate->tserverkey) {
+        if (!$pgate) {
+            return response()->json(['status' => 'error', 'message' => 'Konfigurasi Payment Gateway belum tersedia.'], 500);
+        }
+
+        $provider = strtolower((string) ($pgate->provider ?? 'midtrans'));
+        if ($provider === 'duitku') {
+            $res = $this->duitkuService->checkTransactionStatus($pgate, $orderId);
+            if (!$res['success']) {
+                return response()->json([
+                    'status' => 'pending',
+                    'message' => $res['message'] ?? 'Status transaksi Duitku belum ditemukan.',
+                ]);
+            }
+
+            if ($res['statusCode'] !== '00') {
+                return response()->json([
+                    'status' => 'pending',
+                    'transaction_status' => $res['statusCode'],
+                    'message' => 'Pembayaran belum diselesaikan (Status Duitku: ' . ($res['statusMessage'] ?: $res['statusCode']) . ').',
+                ]);
+            }
+
+            return $this->processTopupSettlement($orderId, $res['response'] ?? []);
+        }
+
+        if (!$pgate->tserverkey) {
             return response()->json(['status' => 'error', 'message' => 'Koneksi Midtrans belum tersedia.'], 500);
         }
 
@@ -799,7 +933,75 @@ public function notification(Request $request)
             return $this->processTopupSettlement($orderId, $payload);
         }
 
+        return $this->settleTagihanOrder($orderId, 'Midtrans');
+    }
+
+    public function duitkuCallback(Request $request)
+    {
+        $pgate = Pgate::first();
+        if (!$pgate) {
+            return response('Configuration not found', 404);
+        }
+
+        $merchantCode = (string) $request->input('merchantCode', '');
+        $amount = (string) $request->input('amount', '');
+        $merchantOrderId = (string) $request->input('merchantOrderId', '');
+        $resultCode = (string) $request->input('resultCode', '');
+        $signature = (string) $request->input('signature', '');
+
+        if (!$merchantOrderId || !$this->duitkuService->verifyCallbackSignature($pgate, $merchantCode, $amount, $merchantOrderId, $signature)) {
+            Log::warning('Duitku Callback: Invalid signature', $request->all());
+            return response('Invalid signature', 403);
+        }
+
+        if ($resultCode !== '00') {
+            Log::info("Duitku Callback: Non-success resultCode {$resultCode} for {$merchantOrderId}");
+            return response('OK', 200);
+        }
+
+        if (str_starts_with($merchantOrderId, 'TOPUP-')) {
+            Log::info("Duitku Callback: Memproses penambahan saldo untuk {$merchantOrderId}");
+            $this->processTopupSettlement($merchantOrderId, $request->all());
+            return response('OK', 200);
+        }
+
+        return $this->settleTagihanOrder($merchantOrderId, 'Duitku');
+    }
+
+    public function duitkuCheckOrder(Request $request)
+    {
+        $user = Auth::user();
+        $pelanggan = $user?->pelanggan;
+        $orderId = trim((string) $request->input('order_id', ''));
+
+        if (!$pelanggan || !$orderId) {
+            return response()->json(['status' => 'error', 'message' => 'Data order tidak valid.'], 422);
+        }
+
+        $pgate = Pgate::first();
+        if (!$pgate || strtolower((string) ($pgate->provider ?? 'midtrans')) !== 'duitku') {
+            return response()->json(['status' => 'ignored']);
+        }
+
+        $res = $this->duitkuService->checkTransactionStatus($pgate, $orderId);
+        if ($res['success'] && $res['statusCode'] === '00') {
+            if (str_starts_with($orderId, 'TOPUP-')) {
+                return $this->processTopupSettlement($orderId, $res['response'] ?? []);
+            }
+            $this->settleTagihanOrder($orderId, 'Duitku');
+            return response()->json(['status' => 'success', 'message' => 'Pembayaran tagihan via Duitku berhasil dikonfirmasi!']);
+        }
+
+        return response()->json([
+            'status' => 'pending',
+            'message' => $res['statusMessage'] ?? 'Pembayaran belum selesai.',
+        ]);
+    }
+
+    private function settleTagihanOrder(string $orderId, string $gatewayLabel = 'Midtrans')
+    {
         $id_tagihan_list = [];
+        $splitSaldoDeduct = 0;
 
         if (str_starts_with($orderId, 'COMBINED-')) {
             $parts = explode('-', $orderId);
@@ -811,7 +1013,6 @@ public function notification(Request $request)
             $id_pelanggan = $parts[1];
             $timestamp = isset($parts[2]) ? (int)$parts[2] : time();
             $targetMonth = date('mY', $timestamp);
-            $splitSaldoDeduct = 0;
             if (isset($parts[3]) && str_starts_with($parts[3], 's')) {
                 $splitSaldoDeduct = (int) substr($parts[3], 1);
             }
@@ -845,16 +1046,14 @@ public function notification(Request $request)
         $data_tagihan = null;
 
         try {
-            $splitSaldoParam = $splitSaldoDeduct ?? 0;
-            DB::transaction(function() use ($id_tagihan_list, &$total_jml_bayar, &$data_tagihan, $splitSaldoParam, $orderId) {
+            $splitSaldoParam = $splitSaldoDeduct;
+            DB::transaction(function() use ($id_tagihan_list, &$total_jml_bayar, &$data_tagihan, $splitSaldoParam, $orderId, $gatewayLabel) {
                 $latestInvoice = DB::table('tb_tagihan')->orderBy('no_invoice', 'desc')->first();
                 $no_spt = $latestInvoice ? $latestInvoice->no_invoice : '00000.BLR.MST.';
                 $urut = (int) substr($no_spt, 0, 5);
                 $format = str_pad($urut + 1, 5, '0', STR_PAD_LEFT) . '.BLR.MST.';
 
                 $tgl_bayar = date('Y-m-d');
-                $jam_sekarang = date('H:i:s');
-                $tanggal_sekarang = date('Y-m-d');
 
                 $firstId = $id_tagihan_list[0];
                 $data_tagihan = DB::table('tb_tagihan')
@@ -890,7 +1089,7 @@ public function notification(Request $request)
                             'saldo_awal' => $saldoAwal,
                             'saldo_akhir' => $saldoAkhir,
                             'kategori' => 'bayar_tagihan',
-                            'keterangan' => 'Pembayaran Sebagian Tagihan Internet via Saldo (Split Midtrans)',
+                            'keterangan' => "Pembayaran Sebagian Tagihan Internet via Saldo (Split {$gatewayLabel})",
                             'reference_id' => $orderId,
                         ]);
                         $saldoSisaDipotong = $potongNyata;
@@ -922,14 +1121,14 @@ public function notification(Request $request)
                         'no_invoice' => $format,
                         'waktu_bayar' => now(),
                         'user_id' => null,
-                        'metode_pembayaran' => $tagihanSaldo > 0 ? 'Saldo + Midtrans' : 'Midtrans',
+                        'metode_pembayaran' => $tagihanSaldo > 0 ? "Saldo + {$gatewayLabel}" : $gatewayLabel,
                     ]);
 
                     $existsInKas = DB::table('tb_kas')->where('id_tagihan', $id_tagihan)->exists();
                     if (!$existsInKas) {
                         $ket = "Pembayaran Internet AN. " . $data_tagihan->nama_pelanggan . ", Paket " . $data_tagihan->nama_paket;
                         if ($tagihanSaldo > 0) {
-                            $ket = "[SPLIT SALDO] " . $ket . " (Midtrans: Rp " . number_format($tagihanNonSaldo, 0, ',', '.') . ", Saldo: Rp " . number_format($tagihanSaldo, 0, ',', '.') . ")";
+                            $ket = "[SPLIT SALDO] " . $ket . " ({$gatewayLabel}: Rp " . number_format($tagihanNonSaldo, 0, ',', '.') . ", Saldo: Rp " . number_format($tagihanSaldo, 0, ',', '.') . ")";
                         }
                         DB::table('tb_kas')->insert([
                             'tgl_kas' => $tgl_bayar,
@@ -951,7 +1150,7 @@ public function notification(Request $request)
                 $this->tagihanService->syncUpcomingUnpaidDueDate((int) $id_pelanggan, $tgl_jatuh_tempo);
             });
         } catch (\Exception $e) {
-            Log::error('Midtrans Webhook Database Transaction Error: ' . $e->getMessage());
+            Log::error("{$gatewayLabel} Webhook Database Transaction Error: " . $e->getMessage());
             return response('Database error', 500);
         }
 

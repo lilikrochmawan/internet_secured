@@ -154,6 +154,21 @@ class AdminDashboardController extends Controller
             $aktifCount = $totalPelanggan;
         }
 
+        // Fallback jika Mikrotik tidak terhubung atau tidak ada PPP secret yang cocok, gunakan data database
+        if ($totalPelanggan > 0 && (!$mikrotikConnected || ($aktifCount + $terisolirCount + $nonaktifCount) === 0)) {
+            $terisolirCount = DB::table('tb_tagihan')
+                ->whereIn('id_pelanggan', $allowedPelangganIds)
+                ->where('blokir_status', 'terisolir')
+                ->where(function ($q) {
+                    $q->whereNull('status_bayar')
+                      ->orWhereIn('status_bayar', [0, '0', 'belum', '']);
+                })
+                ->distinct()
+                ->count('id_pelanggan');
+            $aktifCount = max(0, $totalPelanggan - $terisolirCount);
+            $nonaktifCount = 0;
+        }
+
         $bukaSementaraCount = app(\App\Services\TagihanService::class)
             ->getBukaSementaraTagihans(
                 $allowedPelangganIds,

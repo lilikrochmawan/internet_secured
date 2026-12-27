@@ -261,7 +261,9 @@
 </div>
 
 <div class="settings-grid">
-    <!-- Card 1: Profil Usaha -->
+    <!-- Column 1: Profil, Jatuh Tempo, Pajak & Lisensi -->
+    <div style="display: flex; flex-direction: column; gap: 24px;">
+        <!-- Card 1: Profil Usaha -->
     <div class="card">
         <div class="card-header">
             <div class="card-title">
@@ -313,7 +315,7 @@
     </div>
 
     <!-- Card: Waktu Jatuh Tempo -->
-    <div class="card" style="margin-top: 24px;">
+    <div class="card">
         <div class="card-header">
             <div class="card-title">
                 <i class="fa-solid fa-calendar-days"></i>
@@ -389,123 +391,8 @@
         </form>
     </div>
 
-    <!-- Card: Pengaturan Biaya Admin -->
-    <div class="card" style="margin-top: 24px;">
-        <div class="card-header">
-            <div class="card-title">
-                <i class="fa-solid fa-money-bill-wave"></i>
-                <span>Pengaturan Biaya Admin Client</span>
-            </div>
-        </div>
-        
-        <form action="{{ route('admin.pengaturan.biaya_admin') }}" method="POST">
-            @csrf
-            
-            <div class="form-group">
-                <label for="admin_fee_type">Tipe Pembebanan Biaya Admin *</label>
-                <select id="admin_fee_type" name="admin_fee_type" class="form-control" style="padding: 10px 14px; height: auto; border-radius: 12px; font-size: 0.95rem; width: 100%; margin: 0; background-color: #f8fafc;" required>
-                    <option value="flat" {{ ($profile->admin_fee_type ?? 'flat') === 'flat' ? 'selected' : '' }}>Biaya Admin Tetap (Custom Nominal)</option>
-                    <option value="payment_method" {{ ($profile->admin_fee_type ?? '') === 'payment_method' ? 'selected' : '' }}>Sesuai Metode Pembayaran (QRIS, VA, Retail)</option>
-                </select>
-                <small style="color:var(--text-gray); margin-top:4px;">Tentukan apakah biaya admin diatur flat (nominal seragam) atau bervariasi sesuai metode pembayaran yang dipilih oleh pelanggan.</small>
-            </div>
-
-            <!-- Group Biaya Admin Flat -->
-            <div class="form-group" id="group_admin_fee_flat" style="{{ ($profile->admin_fee_type ?? 'flat') === 'payment_method' ? 'display:none;' : '' }}">
-                <label for="admin_fee_flat">Biaya Admin Tetap (Rp) *</label>
-                <input type="number" id="admin_fee_flat" name="admin_fee_flat" class="form-control" min="0" value="{{ $profile->admin_fee_flat ?? 2000 }}">
-                <small style="color:var(--text-gray); margin-top:4px;">Masukkan nominal biaya admin flat yang diinginkan (semisal: 2000, 3000, 5000, dll).</small>
-            </div>
-
-            <!-- Group Biaya Admin Per Metode Pembayaran -->
-            <div id="group_admin_fee_methods" style="{{ ($profile->admin_fee_type ?? 'flat') === 'flat' ? 'display:none;' : '' }}">
-                
-                <!-- QRIS Section -->
-                <div style="border: 1px solid #e2e8f0; border-radius: 16px; padding: 18px; margin-bottom: 15px; background: #ffffff;">
-                    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
-                        <div style="display: flex; align-items: center; gap: 8px;">
-                            <i class="fa-solid fa-qrcode" style="color: #4f46e5; font-size: 1.2rem;"></i>
-                            <strong style="color: #0f172a;">Metode QRIS / E-Wallet</strong>
-                        </div>
-                        <label class="switch">
-                            <input type="checkbox" id="admin_fee_qris_status" name="admin_fee_qris_status" value="1" {{ ($profile->admin_fee_qris_status ?? 1) == 1 ? 'checked' : '' }}>
-                            <span class="slider"></span>
-                        </label>
-                    </div>
-                    
-                    <div id="group_qris_fields" style="{{ ($profile->admin_fee_qris_status ?? 1) == 0 ? 'display:none;' : '' }}">
-                        <div class="form-group" style="margin-top: 10px;">
-                            <label for="admin_fee_qris_type">Tipe Biaya QRIS *</label>
-                            <select id="admin_fee_qris_type" name="admin_fee_qris_type" class="form-control" style="padding: 10px 14px; height: auto; border-radius: 12px; font-size: 0.95rem; width: 100%; margin: 0; background-color: #f8fafc;">
-                                <option value="percentage" {{ ($profile->admin_fee_qris_type ?? 'percentage') === 'percentage' ? 'selected' : '' }}>Persentase (%)</option>
-                                <option value="flat" {{ ($profile->admin_fee_qris_type ?? '') === 'flat' ? 'selected' : '' }}>Flat (Nominal Rp)</option>
-                            </select>
-                        </div>
-
-                        <div class="form-group">
-                            <label for="admin_fee_qris_value">Nilai Biaya QRIS (e.g. 0.7 atau 1000) *</label>
-                            <input type="number" step="0.01" id="admin_fee_qris_value" name="admin_fee_qris_value" class="form-control" min="0" value="{{ $profile->admin_fee_qris_value ?? 0.70 }}">
-                            <small style="color:var(--text-gray); margin-top:4px;">Gunakan titik (.) sebagai pemisah desimal jika memilih tipe persentase (contoh: 0.7 untuk 0,7%).</small>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- VA Section -->
-                <div style="border: 1px solid #e2e8f0; border-radius: 16px; padding: 18px; margin-bottom: 15px; background: #ffffff;">
-                    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
-                        <div style="display: flex; align-items: center; gap: 8px;">
-                            <i class="fa-solid fa-building-columns" style="color: #4f46e5; font-size: 1.2rem;"></i>
-                            <strong style="color: #0f172a;">Metode Virtual Account (VA)</strong>
-                        </div>
-                        <label class="switch">
-                            <input type="checkbox" id="admin_fee_va_status" name="admin_fee_va_status" value="1" {{ ($profile->admin_fee_va_status ?? 1) == 1 ? 'checked' : '' }}>
-                            <span class="slider"></span>
-                        </label>
-                    </div>
-                    
-                    <div id="group_va_fields" style="{{ ($profile->admin_fee_va_status ?? 1) == 0 ? 'display:none;' : '' }}">
-                        <div class="form-group" style="margin-top: 10px;">
-                            <label for="admin_fee_va">Biaya Admin Virtual Account (Rp) *</label>
-                            <input type="number" id="admin_fee_va" name="admin_fee_va" class="form-control" min="0" value="{{ $profile->admin_fee_va ?? 4000 }}">
-                            <small style="color:var(--text-gray); margin-top:4px;">Contoh bank transfer / VA: BNI, Mandiri, BCA, BRI (semisal: 4000).</small>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Retail Section -->
-                <div style="border: 1px solid #e2e8f0; border-radius: 16px; padding: 18px; margin-bottom: 15px; background: #ffffff;">
-                    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
-                        <div style="display: flex; align-items: center; gap: 8px;">
-                            <i class="fa-solid fa-shop" style="color: #4f46e5; font-size: 1.2rem;"></i>
-                            <strong style="color: #0f172a;">Metode Retail Store (Indomaret/Alfamart)</strong>
-                        </div>
-                        <label class="switch">
-                            <input type="checkbox" id="admin_fee_retail_status" name="admin_fee_retail_status" value="1" {{ ($profile->admin_fee_retail_status ?? 1) == 1 ? 'checked' : '' }}>
-                            <span class="slider"></span>
-                        </label>
-                    </div>
-                    
-                    <div id="group_retail_fields" style="{{ ($profile->admin_fee_retail_status ?? 1) == 0 ? 'display:none;' : '' }}">
-                        <div class="form-group" style="margin-top: 10px;">
-                            <label for="admin_fee_retail">Biaya Admin Retail Store (Rp) *</label>
-                            <input type="number" id="admin_fee_retail" name="admin_fee_retail" class="form-control" min="0" value="{{ $profile->admin_fee_retail ?? 3000 }}">
-                            <small style="color:var(--text-gray); margin-top:4px;">Contoh outlet retail: Alfamart, Indomaret (semisal: 3000).</small>
-                        </div>
-                    </div>
-                </div>
-
-            </div>
-
-            <div style="display:flex; justify-content:flex-end; margin-top:20px;">
-                <button type="submit" class="btn btn-primary">
-                    <i class="fa-solid fa-floppy-disk"></i> Simpan Biaya Admin
-                </button>
-            </div>
-        </form>
-    </div>
-
     <!-- Card: Pengaturan Pajak & PNBP (PPN, BHP, USO) -->
-    <div class="card" style="margin-top: 24px;">
+    <div class="card">
         <div class="card-header">
             <div class="card-title">
                 <i class="fa-solid fa-scale-balanced"></i>
@@ -754,7 +641,75 @@
         });
     </script>
 
-    <!-- Column 2: Router & WA Settings -->
+        <!-- Card 5: Pengaturan Lisensi Aplikasi -->
+        <div class="card">
+            <div class="card-header">
+                <div class="card-title">
+                    <i class="fa-solid fa-key"></i>
+                    <span>Lisensi Aplikasi Billing</span>
+                </div>
+            </div>
+            
+            <form action="{{ route('admin.pengaturan.license') }}" method="POST">
+                @csrf
+                <div class="form-group">
+                    <label for="license_key">License Key *</label>
+                    <input type="text" id="license_key" name="license_key" class="form-control" value="{{ $profile->license_key ?? '' }}" required placeholder="BILL-XXXX-XXXX-XXXX-XXXX">
+                </div>
+
+                <div style="margin-top: 12px; display: flex; flex-direction: column; gap: 8px;">
+                    <div style="display: flex; justify-content: space-between; font-size: 0.88rem; border-bottom: 1px solid var(--border-color); padding-bottom: 6px;">
+                        <span style="color: var(--text-gray); font-weight: 500;">Status Lisensi:</span>
+                        <span style="font-weight: 700; color: {{ ($profile->license_status ?? '') === 'active' ? '#10b981' : '#ef4444' }}; text-transform: uppercase;">
+                            {{ $profile->license_status ?? 'INVALID' }}
+                        </span>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; font-size: 0.88rem; border-bottom: 1px solid var(--border-color); padding-bottom: 6px;">
+                        <span style="color: var(--text-gray); font-weight: 500;">Nama Pelanggan:</span>
+                        <span style="font-weight: 700; color: #334155;">
+                            {{ $profile->license_client_name ?? '-' }}
+                        </span>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; font-size: 0.88rem; border-bottom: 1px solid var(--border-color); padding-bottom: 6px;">
+                        <span style="color: var(--text-gray); font-weight: 500;">Paket Lisensi:</span>
+                        <span style="font-weight: 700; color: var(--primary);">
+                            {{ $profile->license_plan_name ?? 'Lite' }}
+                        </span>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; font-size: 0.88rem; border-bottom: 1px solid var(--border-color); padding-bottom: 6px;">
+                        <span style="color: var(--text-gray); font-weight: 500;">Batas Pelanggan:</span>
+                        <span style="font-weight: 600; color: {{ (($profile->license_max_clients ?? 250) > 0 && DB::table('tb_pelanggan')->count() >= ($profile->license_max_clients ?? 250)) ? '#ef4444' : '#0f172a' }};">
+                            {{ DB::table('tb_pelanggan')->count() }} / {{ ($profile->license_max_clients ?? 250) > 0 ? ($profile->license_max_clients ?? 250) : 'Unlimited' }}
+                        </span>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; font-size: 0.88rem; border-bottom: 1px solid var(--border-color); padding-bottom: 6px;">
+                        <span style="color: var(--text-gray); font-weight: 500;">Masa Berlaku:</span>
+                        <span style="font-weight: 600;">
+                            @if(empty($profile->license_expires_at))
+                                {{ !empty($profile->license_key) && ($profile->license_status ?? '') === 'active' ? 'Lifetime (Seumur Hidup)' : '-' }}
+                            @else
+                                {{ \Carbon\Carbon::parse($profile->license_expires_at)->format('d-m-Y H:i') }}
+                            @endif
+                        </span>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; font-size: 0.88rem; padding-bottom: 6px;">
+                        <span style="color: var(--text-gray); font-weight: 500;">Pengecekan Terakhir:</span>
+                        <span style="font-weight: 500; color: var(--text-gray);">
+                            {{ $profile->license_last_checked ? \Carbon\Carbon::parse($profile->license_last_checked)->format('d-m-Y H:i') : 'Belum pernah' }}
+                        </span>
+                    </div>
+                </div>
+
+                <div style="display:flex; justify-content:flex-end; margin-top:20px;">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fa-solid fa-unlock"></i> Simpan & Verifikasi
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Column 2: Router, WA & Payment Gateway Settings -->
     <div style="display: flex; flex-direction: column; gap: 24px;">
         <!-- Card 2: Winbox Mikrotik API (Multiple Devices) -->
         <div class="card">
@@ -888,108 +843,242 @@
             </script>
         </div>
 
-        <!-- Card 4: Kredensial Midtrans Payment Gateway -->
+        <!-- Card 4: Kredensial Payment Gateway (Midtrans / Duitku) -->
         <div class="card">
             <div class="card-header">
                 <div class="card-title">
                     <i class="fa-solid fa-credit-card"></i>
-                    <span>Kredensial Midtrans Payment Gateway</span>
+                    <span>Pengaturan Payment Gateway</span>
                 </div>
             </div>
             
+            @php
+                $activePgProvider = old('provider', $midtrans->provider ?? 'midtrans');
+            @endphp
+
             <form action="{{ route('admin.pengaturan.midtrans') }}" method="POST">
                 @csrf
                 <div class="form-group">
-                    <label for="tclientkey">Midtrans Client Key *</label>
-                    <input type="text" id="tclientkey" name="tclientkey" class="form-control" value="{{ $midtrans->tclientkey ?? '' }}" required placeholder="Masukkan Client Key Midtrans">
-                </div>
-
-                <div class="form-group">
-                    <label for="tserverkey">Midtrans Server Key *</label>
-                    <input type="text" id="tserverkey" name="tserverkey" class="form-control" value="{{ $midtrans->tserverkey ?? '' }}" required placeholder="Masukkan Server Key Midtrans">
-                </div>
-
-                <div class="form-group">
-                    <label for="mode">Mode Transaksi Midtrans *</label>
-                    <select id="mode" name="mode" class="form-control" style="padding: 10px 14px; height: auto; border-radius: 12px; font-size: 0.95rem; width: 100%; margin: 0; background-color: #f8fafc;" required>
-                        <option value="sandbox" {{ ($midtrans->mode ?? 'sandbox') === 'sandbox' ? 'selected' : '' }}>Sandbox (Uji Coba)</option>
-                        <option value="live" {{ ($midtrans->mode ?? '') === 'live' ? 'selected' : '' }}>Live (Produksi)</option>
+                    <label for="pg_provider" style="font-weight: 700; color: #4f46e5;">Provider Payment Gateway Aktif *</label>
+                    <select id="pg_provider" name="provider" class="form-control" style="padding: 10px 14px; height: auto; border-radius: 12px; font-size: 0.95rem; width: 100%; margin: 0; background-color: #f8fafc;" required>
+                        <option value="midtrans" {{ $activePgProvider === 'midtrans' ? 'selected' : '' }}>Midtrans (Snap)</option>
+                        <option value="duitku" {{ $activePgProvider === 'duitku' ? 'selected' : '' }}>Duitku Payment Gateway</option>
                     </select>
                 </div>
 
+                <!-- Midtrans Fields -->
+                <div id="pg_midtrans_fields" style="{{ $activePgProvider === 'midtrans' ? '' : 'display:none;' }}">
+                    <div class="form-group">
+                        <label for="tclientkey">Midtrans Client Key *</label>
+                        <input type="text" id="tclientkey" name="tclientkey" class="form-control" value="{{ old('tclientkey', $midtrans->tclientkey ?? '') }}" {{ $activePgProvider === 'midtrans' ? 'required' : '' }} placeholder="Masukkan Client Key Midtrans">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="tserverkey">Midtrans Server Key *</label>
+                        <input type="text" id="tserverkey" name="tserverkey" class="form-control" value="{{ old('tserverkey', $midtrans->tserverkey ?? '') }}" {{ $activePgProvider === 'midtrans' ? 'required' : '' }} placeholder="Masukkan Server Key Midtrans">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="mode">Mode Transaksi Midtrans *</label>
+                        <select id="mode" name="mode" class="form-control" style="padding: 10px 14px; height: auto; border-radius: 12px; font-size: 0.95rem; width: 100%; margin: 0; background-color: #f8fafc;" {{ $activePgProvider === 'midtrans' ? 'required' : '' }}>
+                            <option value="sandbox" {{ old('mode', $midtrans->mode ?? 'sandbox') === 'sandbox' ? 'selected' : '' }}>Sandbox (Uji Coba)</option>
+                            <option value="live" {{ old('mode', $midtrans->mode ?? '') === 'live' ? 'selected' : '' }}>Live (Produksi)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Duitku Fields -->
+                <div id="pg_duitku_fields" style="{{ $activePgProvider === 'duitku' ? '' : 'display:none;' }}">
+                    <div class="form-group">
+                        <label for="duitku_merchant_code">Duitku Merchant Code *</label>
+                        <input type="text" id="duitku_merchant_code" name="duitku_merchant_code" class="form-control" value="{{ old('duitku_merchant_code', $midtrans->duitku_merchant_code ?? '') }}" {{ $activePgProvider === 'duitku' ? 'required' : '' }} placeholder="Contoh: DS12345 / D1234">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="duitku_api_key">Duitku API Key / Project Key *</label>
+                        <input type="text" id="duitku_api_key" name="duitku_api_key" class="form-control" value="{{ old('duitku_api_key', $midtrans->duitku_api_key ?? '') }}" {{ $activePgProvider === 'duitku' ? 'required' : '' }} placeholder="Masukkan API Key dari Dashboard Duitku">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="duitku_mode">Mode Transaksi Duitku *</label>
+                        <select id="duitku_mode" name="duitku_mode" class="form-control" style="padding: 10px 14px; height: auto; border-radius: 12px; font-size: 0.95rem; width: 100%; margin: 0; background-color: #f8fafc;" {{ $activePgProvider === 'duitku' ? 'required' : '' }}>
+                            <option value="sandbox" {{ old('duitku_mode', $midtrans->duitku_mode ?? 'sandbox') === 'sandbox' ? 'selected' : '' }}>Sandbox (Uji Coba)</option>
+                            <option value="live" {{ old('duitku_mode', $midtrans->duitku_mode ?? '') === 'live' ? 'selected' : '' }}>Live (Produksi)</option>
+                        </select>
+                    </div>
+
+                    <small style="color: #64748b; display: block; margin-top: 8px;">
+                        <i class="fa-solid fa-circle-info"></i> Callback URL Duitku: <code>{{ route('payment.duitku_callback') }}</code>
+                    </small>
+                </div>
+
+                <!-- Pengaturan Channel Pembayaran & Biaya Admin Client (Midtrans & Duitku) -->
+                <div style="margin-top: 20px; padding-top: 18px; border-top: 1px dashed #cbd5e1;">
+                    <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 12px;">
+                        <i class="fa-solid fa-money-bill-wave" style="color: #4f46e5;"></i>
+                        <strong style="color: #0f172a; font-size: 0.95rem;">Channel Pembayaran &amp; Biaya Admin Client</strong>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="admin_fee_type">Tipe Pembebanan Biaya Admin *</label>
+                        <select id="admin_fee_type" name="admin_fee_type" class="form-control" style="padding: 10px 14px; height: auto; border-radius: 12px; font-size: 0.95rem; width: 100%; margin: 0; background-color: #f8fafc;" required>
+                            <option value="flat" {{ ($profile->admin_fee_type ?? 'flat') === 'flat' ? 'selected' : '' }}>Biaya Admin Tetap (Custom Nominal)</option>
+                            <option value="payment_method" {{ ($profile->admin_fee_type ?? '') === 'payment_method' ? 'selected' : '' }}>Sesuai Metode Pembayaran (QRIS, VA, Retail)</option>
+                        </select>
+                        <small style="color:var(--text-gray); margin-top:4px;">Aktifkan/nonaktifkan channel pembayaran dengan tombol saklar dan atur biaya layanan masing-masing metode.</small>
+                    </div>
+
+                    <!-- Group Biaya Admin Flat -->
+                    <div class="form-group" id="group_admin_fee_flat" style="{{ ($profile->admin_fee_type ?? 'flat') === 'payment_method' ? 'display:none;' : '' }}">
+                        <label for="admin_fee_flat">Biaya Admin Tetap (Rp) *</label>
+                        <input type="number" id="admin_fee_flat" name="admin_fee_flat" class="form-control" min="0" value="{{ $profile->admin_fee_flat ?? 2000 }}">
+                        <small style="color:var(--text-gray); margin-top:4px;">Masukkan nominal biaya admin flat yang diinginkan (semisal: 2000, 3000, 5000, dll).</small>
+                    </div>
+
+                    <!-- Group Biaya Admin Per Metode Pembayaran -->
+                    <div id="group_admin_fee_methods" style="{{ ($profile->admin_fee_type ?? 'flat') === 'flat' ? 'display:none;' : '' }}">
+                        <!-- QRIS Section -->
+                        <div style="border: 1px solid #e2e8f0; border-radius: 16px; padding: 18px; margin-bottom: 15px; background: #ffffff;">
+                            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
+                                <div style="display: flex; align-items: center; gap: 8px;">
+                                    <i class="fa-solid fa-qrcode" style="color: #4f46e5; font-size: 1.2rem;"></i>
+                                    <strong style="color: #0f172a;">Metode QRIS / E-Wallet</strong>
+                                </div>
+                                <label class="switch">
+                                    <input type="checkbox" id="admin_fee_qris_status" name="admin_fee_qris_status" value="1" {{ ($profile->admin_fee_qris_status ?? 1) == 1 ? 'checked' : '' }}>
+                                    <span class="slider"></span>
+                                </label>
+                            </div>
+                            
+                            <div id="group_qris_fields" style="{{ ($profile->admin_fee_qris_status ?? 1) == 0 ? 'display:none;' : '' }}">
+                                <div class="form-group" style="margin-top: 10px;">
+                                    <label for="admin_fee_qris_type">Tipe Biaya QRIS *</label>
+                                    <select id="admin_fee_qris_type" name="admin_fee_qris_type" class="form-control" style="padding: 10px 14px; height: auto; border-radius: 12px; font-size: 0.95rem; width: 100%; margin: 0; background-color: #f8fafc;">
+                                        <option value="percentage" {{ ($profile->admin_fee_qris_type ?? 'percentage') === 'percentage' ? 'selected' : '' }}>Persentase (%)</option>
+                                        <option value="flat" {{ ($profile->admin_fee_qris_type ?? '') === 'flat' ? 'selected' : '' }}>Flat (Nominal Rp)</option>
+                                    </select>
+                                </div>
+
+                                <div class="form-group">
+                                    <label for="admin_fee_qris_value">Nilai Biaya QRIS (e.g. 0.7 atau 1000) *</label>
+                                    <input type="number" step="0.01" id="admin_fee_qris_value" name="admin_fee_qris_value" class="form-control" min="0" value="{{ $profile->admin_fee_qris_value ?? 0.70 }}">
+                                    <small style="color:var(--text-gray); margin-top:4px;">Gunakan titik (.) sebagai pemisah desimal jika memilih tipe persentase (contoh: 0.7 untuk 0,7%).</small>
+                                </div>
+
+                                <div class="form-group duitku-channel-field" style="{{ $activePgProvider === 'duitku' ? '' : 'display:none;' }}">
+                                    <label for="duitku_qris_method">Channel QRIS Duitku</label>
+                                    <select id="duitku_qris_method" name="duitku_qris_method" class="form-control" style="padding: 10px 14px; height: auto; border-radius: 12px; font-size: 0.9rem; width: 100%; margin: 0; background-color: #f8fafc;">
+                                        <option value="SP" {{ old('duitku_qris_method', $midtrans->duitku_qris_method ?? 'SP') === 'SP' ? 'selected' : '' }}>SP - QRIS (ShopeePay)</option>
+                                        <option value="NQ" {{ old('duitku_qris_method', $midtrans->duitku_qris_method ?? '') === 'NQ' ? 'selected' : '' }}>NQ - QRIS (Nobu)</option>
+                                        <option value="LQ" {{ old('duitku_qris_method', $midtrans->duitku_qris_method ?? '') === 'LQ' ? 'selected' : '' }}>LQ - QRIS (LinkAja)</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- VA Section -->
+                        <div style="border: 1px solid #e2e8f0; border-radius: 16px; padding: 18px; margin-bottom: 15px; background: #ffffff;">
+                            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
+                                <div style="display: flex; align-items: center; gap: 8px;">
+                                    <i class="fa-solid fa-building-columns" style="color: #4f46e5; font-size: 1.2rem;"></i>
+                                    <strong style="color: #0f172a;">Metode Virtual Account (VA)</strong>
+                                </div>
+                                <label class="switch">
+                                    <input type="checkbox" id="admin_fee_va_status" name="admin_fee_va_status" value="1" {{ ($profile->admin_fee_va_status ?? 1) == 1 ? 'checked' : '' }}>
+                                    <span class="slider"></span>
+                                </label>
+                            </div>
+                            
+                            <div id="group_va_fields" style="{{ ($profile->admin_fee_va_status ?? 1) == 0 ? 'display:none;' : '' }}">
+                                <div class="form-group" style="margin-top: 10px;">
+                                    <label for="admin_fee_va">Biaya Admin Virtual Account (Rp) *</label>
+                                    <input type="number" id="admin_fee_va" name="admin_fee_va" class="form-control" min="0" value="{{ $profile->admin_fee_va ?? 4000 }}">
+                                    <small style="color:var(--text-gray); margin-top:4px;">Contoh bank transfer / VA: BNI, Mandiri, BCA, BRI (semisal: 4000).</small>
+                                </div>
+
+                                <div class="form-group duitku-channel-field" style="{{ $activePgProvider === 'duitku' ? '' : 'display:none;' }}">
+                                    <label for="duitku_va_method">Channel VA Default Duitku</label>
+                                    <select id="duitku_va_method" name="duitku_va_method" class="form-control" style="padding: 10px 14px; height: auto; border-radius: 12px; font-size: 0.9rem; width: 100%; margin: 0; background-color: #f8fafc;">
+                                        <option value="BC" {{ old('duitku_va_method', $midtrans->duitku_va_method ?? 'BC') === 'BC' ? 'selected' : '' }}>BC - BCA VA</option>
+                                        <option value="M2" {{ old('duitku_va_method', $midtrans->duitku_va_method ?? '') === 'M2' ? 'selected' : '' }}>M2 - Mandiri VA</option>
+                                        <option value="I1" {{ old('duitku_va_method', $midtrans->duitku_va_method ?? '') === 'I1' ? 'selected' : '' }}>I1 - BNI VA</option>
+                                        <option value="BR" {{ old('duitku_va_method', $midtrans->duitku_va_method ?? '') === 'BR' ? 'selected' : '' }}>BR - BRI VA</option>
+                                        <option value="BT" {{ old('duitku_va_method', $midtrans->duitku_va_method ?? '') === 'BT' ? 'selected' : '' }}>BT - Permata VA</option>
+                                        <option value="B1" {{ old('duitku_va_method', $midtrans->duitku_va_method ?? '') === 'B1' ? 'selected' : '' }}>B1 - CIMB Niaga VA</option>
+                                        <option value="BV" {{ old('duitku_va_method', $midtrans->duitku_va_method ?? '') === 'BV' ? 'selected' : '' }}>BV - BSI VA</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Retail Section -->
+                        <div style="border: 1px solid #e2e8f0; border-radius: 16px; padding: 18px; margin-bottom: 15px; background: #ffffff;">
+                            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
+                                <div style="display: flex; align-items: center; gap: 8px;">
+                                    <i class="fa-solid fa-shop" style="color: #4f46e5; font-size: 1.2rem;"></i>
+                                    <strong style="color: #0f172a;">Metode Retail Store (Indomaret/Alfamart)</strong>
+                                </div>
+                                <label class="switch">
+                                    <input type="checkbox" id="admin_fee_retail_status" name="admin_fee_retail_status" value="1" {{ ($profile->admin_fee_retail_status ?? 1) == 1 ? 'checked' : '' }}>
+                                    <span class="slider"></span>
+                                </label>
+                            </div>
+                            
+                            <div id="group_retail_fields" style="{{ ($profile->admin_fee_retail_status ?? 1) == 0 ? 'display:none;' : '' }}">
+                                <div class="form-group" style="margin-top: 10px;">
+                                    <label for="admin_fee_retail">Biaya Admin Retail Store (Rp) *</label>
+                                    <input type="number" id="admin_fee_retail" name="admin_fee_retail" class="form-control" min="0" value="{{ $profile->admin_fee_retail ?? 3000 }}">
+                                    <small style="color:var(--text-gray); margin-top:4px;">Contoh outlet retail: Alfamart, Indomaret (semisal: 3000).</small>
+                                </div>
+
+                                <div class="form-group duitku-channel-field" style="{{ $activePgProvider === 'duitku' ? '' : 'display:none;' }}">
+                                    <label for="duitku_retail_method">Channel Retail Default Duitku</label>
+                                    <select id="duitku_retail_method" name="duitku_retail_method" class="form-control" style="padding: 10px 14px; height: auto; border-radius: 12px; font-size: 0.9rem; width: 100%; margin: 0; background-color: #f8fafc;">
+                                        <option value="FT" {{ old('duitku_retail_method', $midtrans->duitku_retail_method ?? 'FT') === 'FT' ? 'selected' : '' }}>FT - Alfamart / Pegadaian</option>
+                                        <option value="IR" {{ old('duitku_retail_method', $midtrans->duitku_retail_method ?? '') === 'IR' ? 'selected' : '' }}>IR - Indomaret</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <div style="display:flex; justify-content:flex-end; margin-top:20px;">
                     <button type="submit" class="btn btn-primary">
-                        <i class="fa-solid fa-floppy-disk"></i> Simpan Kredensial
+                        <i class="fa-solid fa-floppy-disk"></i> Simpan Pengaturan Gateway
                     </button>
                 </div>
             </form>
-        </div>
 
-        <!-- Card 5: Pengaturan Lisensi Aplikasi -->
-        <div class="card">
-            <div class="card-header">
-                <div class="card-title">
-                    <i class="fa-solid fa-key"></i>
-                    <span>Lisensi Aplikasi Billing</span>
-                </div>
-            </div>
-            
-            <form action="{{ route('admin.pengaturan.license') }}" method="POST">
-                @csrf
-                <div class="form-group">
-                    <label for="license_key">License Key *</label>
-                    <input type="text" id="license_key" name="license_key" class="form-control" value="{{ $profile->license_key ?? '' }}" required placeholder="BILL-XXXX-XXXX-XXXX-XXXX">
-                </div>
+            <script>
+                (function() {
+                    const pgSelect = document.getElementById('pg_provider');
+                    const midFields = document.getElementById('pg_midtrans_fields');
+                    const duitkuFields = document.getElementById('pg_duitku_fields');
+                    if (!pgSelect) return;
 
-                <div style="margin-top: 12px; display: flex; flex-direction: column; gap: 8px;">
-                    <div style="display: flex; justify-content: space-between; font-size: 0.88rem; border-bottom: 1px solid var(--border-color); padding-bottom: 6px;">
-                        <span style="color: var(--text-gray); font-weight: 500;">Status Lisensi:</span>
-                        <span style="font-weight: 700; color: {{ ($profile->license_status ?? '') === 'active' ? '#10b981' : '#ef4444' }}; text-transform: uppercase;">
-                            {{ $profile->license_status ?? 'INVALID' }}
-                        </span>
-                    </div>
-                    <div style="display: flex; justify-content: space-between; font-size: 0.88rem; border-bottom: 1px solid var(--border-color); padding-bottom: 6px;">
-                        <span style="color: var(--text-gray); font-weight: 500;">Nama Pelanggan:</span>
-                        <span style="font-weight: 700; color: #334155;">
-                            {{ $profile->license_client_name ?? '-' }}
-                        </span>
-                    </div>
-                    <div style="display: flex; justify-content: space-between; font-size: 0.88rem; border-bottom: 1px solid var(--border-color); padding-bottom: 6px;">
-                        <span style="color: var(--text-gray); font-weight: 500;">Paket Lisensi:</span>
-                        <span style="font-weight: 700; color: var(--primary);">
-                            {{ $profile->license_plan_name ?? 'Lite' }}
-                        </span>
-                    </div>
-                    <div style="display: flex; justify-content: space-between; font-size: 0.88rem; border-bottom: 1px solid var(--border-color); padding-bottom: 6px;">
-                        <span style="color: var(--text-gray); font-weight: 500;">Batas Pelanggan:</span>
-                        <span style="font-weight: 600; color: {{ (($profile->license_max_clients ?? 250) > 0 && DB::table('tb_pelanggan')->count() >= ($profile->license_max_clients ?? 250)) ? '#ef4444' : '#0f172a' }};">
-                            {{ DB::table('tb_pelanggan')->count() }} / {{ ($profile->license_max_clients ?? 250) > 0 ? ($profile->license_max_clients ?? 250) : 'Unlimited' }}
-                        </span>
-                    </div>
-                    <div style="display: flex; justify-content: space-between; font-size: 0.88rem; border-bottom: 1px solid var(--border-color); padding-bottom: 6px;">
-                        <span style="color: var(--text-gray); font-weight: 500;">Masa Berlaku:</span>
-                        <span style="font-weight: 600;">
-                            @if(empty($profile->license_expires_at))
-                                {{ !empty($profile->license_key) && ($profile->license_status ?? '') === 'active' ? 'Lifetime (Seumur Hidup)' : '-' }}
-                            @else
-                                {{ \Carbon\Carbon::parse($profile->license_expires_at)->format('d-m-Y H:i') }}
-                            @endif
-                        </span>
-                    </div>
-                    <div style="display: flex; justify-content: space-between; font-size: 0.88rem; padding-bottom: 6px;">
-                        <span style="color: var(--text-gray); font-weight: 500;">Pengecekan Terakhir:</span>
-                        <span style="font-weight: 500; color: var(--text-gray);">
-                            {{ $profile->license_last_checked ? \Carbon\Carbon::parse($profile->license_last_checked)->format('d-m-Y H:i') : 'Belum pernah' }}
-                        </span>
-                    </div>
-                </div>
+                    function syncPgProviderFields() {
+                        const isDuitku = pgSelect.value === 'duitku';
+                        midFields.style.display = isDuitku ? 'none' : '';
+                        duitkuFields.style.display = isDuitku ? '' : 'none';
 
-                <div style="display:flex; justify-content:flex-end; margin-top:20px;">
-                    <button type="submit" class="btn btn-primary">
-                        <i class="fa-solid fa-unlock"></i> Simpan & Verifikasi
-                    </button>
-                </div>
-            </form>
+                        ['tclientkey', 'tserverkey', 'mode'].forEach(id => {
+                            const el = document.getElementById(id);
+                            if (el) el.required = !isDuitku;
+                        });
+                        ['duitku_merchant_code', 'duitku_api_key', 'duitku_mode'].forEach(id => {
+                            const el = document.getElementById(id);
+                            if (el) el.required = isDuitku;
+                        });
+                        document.querySelectorAll('.duitku-channel-field').forEach(el => {
+                            el.style.display = isDuitku ? '' : 'none';
+                        });
+                    }
+
+                    pgSelect.addEventListener('change', syncPgProviderFields);
+                    syncPgProviderFields();
+                })();
+            </script>
         </div>
     </div>
 </div>

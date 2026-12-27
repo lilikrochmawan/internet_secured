@@ -112,6 +112,7 @@ class AuthController extends Controller
             ->get();
 
         $pgate = \App\Models\Pgate::first();
+        $activeProvider = strtolower((string) ($pgate->provider ?? 'midtrans'));
         $clientKey = $pgate ? trim($pgate->tclientkey ?? '') : '';
         $isSandbox = $pgate ? ($pgate->mode === 'sandbox' || (!$pgate->mode && str_starts_with($clientKey, 'SB-'))) : true;
         $snapJsUrl = $isSandbox
@@ -123,6 +124,7 @@ class AuthController extends Controller
             'pelanggan' => $pelanggan,
             'saldo' => $saldo,
             'mutasiSaldo' => $mutasiSaldo,
+            'activeProvider' => $activeProvider,
             'clientKey' => $clientKey,
             'snapJsUrl' => $snapJsUrl,
             'paket' => $pelanggan->paketDetail,

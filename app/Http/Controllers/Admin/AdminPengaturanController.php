@@ -26,18 +26,53 @@ class AdminPengaturanController extends Controller
     public function updateMidtrans(Request $request)
     {
         $request->validate([
-            'tclientkey' => 'required|string',
-            'tserverkey' => 'required|string',
-            'mode' => 'required|string|in:sandbox,live',
+            'provider' => 'required|string|in:midtrans,duitku',
+            'tclientkey' => 'required_if:provider,midtrans|nullable|string',
+            'tserverkey' => 'required_if:provider,midtrans|nullable|string',
+            'mode' => 'required_if:provider,midtrans|nullable|string|in:sandbox,live',
+            'duitku_merchant_code' => 'required_if:provider,duitku|nullable|string|max:100',
+            'duitku_api_key' => 'required_if:provider,duitku|nullable|string|max:255',
+            'duitku_mode' => 'required_if:provider,duitku|nullable|string|in:sandbox,live',
+            'duitku_qris_method' => 'nullable|string|max:20',
+            'duitku_va_method' => 'nullable|string|max:20',
+            'duitku_retail_method' => 'nullable|string|max:20',
+            'admin_fee_type' => 'nullable|string|in:flat,payment_method',
+            'admin_fee_flat' => 'nullable|integer|min:0',
+            'admin_fee_qris_type' => 'nullable|string|in:percentage,flat',
+            'admin_fee_qris_value' => 'nullable|numeric|min:0',
+            'admin_fee_va' => 'nullable|integer|min:0',
+            'admin_fee_retail' => 'nullable|integer|min:0',
         ]);
 
         DB::table('tbl_pgate')->where('id_pgat', 1)->update([
-            'tclientkey' => htmlspecialchars(strip_tags($request->tclientkey)),
-            'tserverkey' => htmlspecialchars(strip_tags($request->tserverkey)),
-            'mode' => htmlspecialchars(strip_tags($request->mode)),
+            'provider' => htmlspecialchars(strip_tags($request->provider)),
+            'tclientkey' => htmlspecialchars(strip_tags((string) ($request->tclientkey ?? ''))),
+            'tserverkey' => htmlspecialchars(strip_tags((string) ($request->tserverkey ?? ''))),
+            'mode' => htmlspecialchars(strip_tags((string) ($request->mode ?? 'sandbox'))),
+            'duitku_merchant_code' => htmlspecialchars(strip_tags(trim((string) ($request->duitku_merchant_code ?? '')))),
+            'duitku_api_key' => htmlspecialchars(strip_tags(trim((string) ($request->duitku_api_key ?? '')))),
+            'duitku_mode' => htmlspecialchars(strip_tags((string) ($request->duitku_mode ?? 'sandbox'))),
+            'duitku_qris_method' => htmlspecialchars(strip_tags(trim((string) ($request->duitku_qris_method ?? 'SP')))),
+            'duitku_va_method' => htmlspecialchars(strip_tags(trim((string) ($request->duitku_va_method ?? 'BC')))),
+            'duitku_retail_method' => htmlspecialchars(strip_tags(trim((string) ($request->duitku_retail_method ?? 'FT')))),
         ]);
 
-        return redirect()->route('admin.pengaturan.index')->with('success', 'Kredensial Midtrans berhasil diperbarui!');
+        if ($request->filled('admin_fee_type')) {
+            DB::table('tb_profile')->where('id_profile', 1)->update([
+                'admin_fee_type' => htmlspecialchars(strip_tags($request->admin_fee_type)),
+                'admin_fee_flat' => $request->admin_fee_flat !== null ? intval($request->admin_fee_flat) : 2000,
+                'admin_fee_qris_type' => htmlspecialchars(strip_tags($request->admin_fee_qris_type ?? 'percentage')),
+                'admin_fee_qris_value' => $request->admin_fee_qris_value !== null ? floatval($request->admin_fee_qris_value) : 0.70,
+                'admin_fee_va' => $request->admin_fee_va !== null ? intval($request->admin_fee_va) : 4000,
+                'admin_fee_retail' => $request->admin_fee_retail !== null ? intval($request->admin_fee_retail) : 3000,
+                'admin_fee_qris_status' => $request->has('admin_fee_qris_status') ? 1 : 0,
+                'admin_fee_va_status' => $request->has('admin_fee_va_status') ? 1 : 0,
+                'admin_fee_retail_status' => $request->has('admin_fee_retail_status') ? 1 : 0,
+            ]);
+        }
+
+        $providerLabel = $request->provider === 'duitku' ? 'Duitku' : 'Midtrans';
+        return redirect()->route('admin.pengaturan.index')->with('success', "Pengaturan Payment Gateway ({$providerLabel}) berhasil diperbarui!");
     }
 
     public function updateProfile(Request $request)

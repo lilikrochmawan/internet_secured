@@ -1180,7 +1180,7 @@
     </div>
 
     <!-- Snap JS SDK -->
-    @if(!empty($snapJsUrl) && !empty($clientKey))
+    @if(($activeProvider ?? 'midtrans') === 'midtrans' && !empty($snapJsUrl) && !empty($clientKey))
         <script src="{{ $snapJsUrl }}" data-client-key="{{ $clientKey }}"></script>
     @endif
 
@@ -1229,7 +1229,13 @@
                 btn.disabled = false;
                 btn.innerHTML = '<i class="fa-solid fa-qrcode"></i> Lanjut Bayar QRIS';
 
-                if (data.token) {
+                if (data.provider === 'duitku' && data.payment_url) {
+                    closeClientTopupModal();
+                    if (data.order_id) {
+                        localStorage.setItem('pending_topup_order_id', data.order_id);
+                    }
+                    window.location.href = data.payment_url;
+                } else if (data.token) {
                     closeClientTopupModal();
                     if (data.order_id) {
                         localStorage.setItem('pending_topup_order_id', data.order_id);
@@ -1340,9 +1346,35 @@
         }
 
         document.addEventListener('DOMContentLoaded', function() {
-            const pendingOid = localStorage.getItem('pending_topup_order_id');
+            const urlParams = new URLSearchParams(window.location.search);
+            const duitkuOrderId = urlParams.get('duitku_order_id');
+            if (duitkuOrderId) {
+                fetch('{{ route("payment.duitku_check") }}', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                        'Accept': 'application/json'
+                    },
+                    body: JSON.stringify({ order_id: duitkuOrderId })
+                })
+                .then(res => res.json())
+                .then(res => {
+                    window.history.replaceState({}, document.title, '{{ route("dashboard") }}');
+                    if (res.status === 'success') {
+                        alert(res.message || 'Pembayaran tagihan berhasil dikonfirmasi!');
+                        window.location.reload();
+                    }
+                })
+                .catch(err => console.error(err));
+            }
+
+            const pendingOid = urlParams.get('duitku_topup_order_id') || localStorage.getItem('pending_topup_order_id');
             if (pendingOid) {
-                verifyAndFinishTopup(pendingOid, true);
+                if (urlParams.get('duitku_topup_order_id')) {
+                    window.history.replaceState({}, document.title, '{{ route("dashboard") }}');
+                }
+                verifyAndFinishTopup(pendingOid, !urlParams.get('duitku_topup_order_id'));
             }
         });
 

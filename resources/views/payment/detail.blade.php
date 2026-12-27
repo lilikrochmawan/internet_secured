@@ -482,7 +482,9 @@
 </div>
 
 @if(!$invoices->isEmpty())
-    <script src="{{ $snapJsUrl }}" data-client-key="{{ $clientKey }}"></script>
+    @if(($activeProvider ?? 'midtrans') === 'midtrans')
+        <script src="{{ $snapJsUrl }}" data-client-key="{{ $clientKey }}"></script>
+    @endif
     <script>
         const subtotal = {{ $subtotal }};
         const saldoTersedia = {{ $saldo ?? ($pelanggan->saldo ?? 0) }};
@@ -638,11 +640,12 @@
             if (feeAmountLabel) feeAmountLabel.textContent = formatRupiah(fee);
             if (totalPaymentLabel) totalPaymentLabel.textContent = formatRupiah(totalGateway);
 
+            const gatewayLabel = '{{ ($activeProvider ?? 'midtrans') === 'duitku' ? 'Duitku' : 'Midtrans' }}';
             if (payButton) {
                 payButton.style.background = 'linear-gradient(90deg, #6366f1, #7c3aed)';
                 payButton.style.boxShadow = '0 10px 25px rgba(99, 102, 241, 0.35)';
                 if (isUsingSaldo && saldoDeduct > 0) {
-                    payButton.textContent = 'Bayar Sisa (' + formatRupiah(totalGateway) + ') via Midtrans →';
+                    payButton.textContent = 'Bayar Sisa (' + formatRupiah(totalGateway) + ') via ' + gatewayLabel + ' →';
                 } else {
                     payButton.textContent = 'Lanjut Pembayaran (' + formatRupiah(totalGateway) + ') →';
                 }
@@ -693,9 +696,9 @@
                         console.error(err);
                     });
                 } else {
-                    // Pembayaran via Midtrans (Biasa atau Split Saldo)
+                    // Pembayaran via Payment Gateway (Midtrans / Duitku)
                     payButton.disabled = true;
-                    payButton.textContent = 'Menyiapkan Midtrans...';
+                    payButton.textContent = 'Menyiapkan Pembayaran...';
 
                     const selectedMethodEl = document.querySelector('input[name="payment_method"]:checked');
                     const selectedMethod = selectedMethodEl ? selectedMethodEl.value : 'qris';
@@ -715,7 +718,9 @@
                     })
                     .then(res => res.json())
                     .then(data => {
-                        if (data.token) {
+                        if (data.provider === 'duitku' && data.payment_url) {
+                            window.location.href = data.payment_url;
+                        } else if (data.token) {
                             window.snap.pay(data.token, {
                                 onSuccess: function(result) {
                                     window.location.href = '{{ route("dashboard") }}';
@@ -734,13 +739,13 @@
                                 }
                             });
                         } else {
-                            alert(data.error || 'Gagal membuat transaksi Midtrans.');
+                            alert(data.error || 'Gagal membuat transaksi pembayaran.');
                             payButton.disabled = false;
                             updateAllCalculations();
                         }
                     })
                     .catch(err => {
-                        alert('Terjadi kesalahan koneksi ke Midtrans.');
+                        alert('Terjadi kesalahan koneksi ke Payment Gateway.');
                         payButton.disabled = false;
                         updateAllCalculations();
                         console.error(err);

@@ -11,6 +11,7 @@ Route::middleware('guest')->group(function () {
     Route::post('/login', [AuthController::class, 'login'])->name('login.post');
 });
 Route::post('/payment/notification', [PaymentController::class, 'notification'])->name('payment.notification');
+Route::post('/payment/duitku-callback', [PaymentController::class, 'duitkuCallback'])->name('payment.duitku_callback');
 
 Route::middleware(['auth', 'client'])->group(function () {
     Route::get('/dashboard', [AuthController::class, 'dashboard'])->name('dashboard');
@@ -18,6 +19,7 @@ Route::middleware(['auth', 'client'])->group(function () {
     Route::get('/payment/detail', [PaymentController::class, 'detail'])->name('payment.detail');
     Route::get('/payment/invoice/{id}', [PaymentController::class, 'printInvoice'])->name('payment.invoice');
     Route::post('/payment/charge', [PaymentController::class, 'charge'])->name('payment.charge');
+    Route::post('/payment/duitku-check', [PaymentController::class, 'duitkuCheckOrder'])->name('payment.duitku_check');
     Route::get('/jaringan/status', [NetworkStatusController::class, 'index'])->name('network.status');
     Route::post('/jaringan/status/wifi', [NetworkStatusController::class, 'updateWifi'])->name('network.wifi.update');
     Route::get('/laporan', [KeluhanController::class, 'index'])->name('keluhan.index');
