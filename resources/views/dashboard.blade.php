@@ -1316,6 +1316,17 @@
             document.getElementById('modalClientHistory').style.display = 'none';
         }
 
+        const PENDING_TOPUP_KEY = 'pending_topup_order_id_{{ $pelanggan->id_pelanggan ?? 0 }}';
+        try {
+            const legacyTopupOid = localStorage.getItem('pending_topup_order_id');
+            if (legacyTopupOid) {
+                if (legacyTopupOid.startsWith('TOPUP-{{ $pelanggan->id_pelanggan ?? 0 }}-')) {
+                    localStorage.setItem(PENDING_TOPUP_KEY, legacyTopupOid);
+                }
+                localStorage.removeItem('pending_topup_order_id');
+            }
+        } catch (e) {}
+
         function processClientTopup() {
             const nominal = parseInt(document.getElementById('clientTopupAmount').value || 0);
             if (isNaN(nominal) || nominal < 10000) {
@@ -1347,13 +1358,13 @@
                 if (data.provider === 'duitku' && data.payment_url) {
                     closeClientTopupModal();
                     if (data.order_id) {
-                        localStorage.setItem('pending_topup_order_id', data.order_id);
+                        localStorage.setItem(PENDING_TOPUP_KEY, data.order_id);
                     }
                     window.location.href = data.payment_url;
                 } else if (data.token) {
                     closeClientTopupModal();
                     if (data.order_id) {
-                        localStorage.setItem('pending_topup_order_id', data.order_id);
+                        localStorage.setItem(PENDING_TOPUP_KEY, data.order_id);
                     }
                     if (window.snap) {
                         window.snap.pay(data.token, {
@@ -1364,7 +1375,7 @@
                             onPending: function(result) {
                                 const oid = (result && result.order_id) ? result.order_id : data.order_id;
                                 if (oid) {
-                                    localStorage.setItem('pending_topup_order_id', oid);
+                                    localStorage.setItem(PENDING_TOPUP_KEY, oid);
                                 }
                                 verifyAndFinishTopup(oid, true);
                             },
@@ -1372,7 +1383,7 @@
                                 alert('Pembayaran QRIS gagal atau dibatalkan.');
                             },
                             onClose: function() {
-                                const oid = data.order_id || localStorage.getItem('pending_topup_order_id');
+                                const oid = data.order_id || localStorage.getItem(PENDING_TOPUP_KEY);
                                 if (oid) {
                                     verifyAndFinishTopup(oid, true);
                                 }
@@ -1395,7 +1406,7 @@
 
         function verifyAndFinishTopup(orderId, silentIfPending = false) {
             if (!orderId) {
-                orderId = localStorage.getItem('pending_topup_order_id');
+                orderId = localStorage.getItem(PENDING_TOPUP_KEY);
             }
             if (!orderId) {
                 if (!silentIfPending) {
@@ -1413,7 +1424,7 @@
                     <div style="background:#1e293b;border:1px solid #334155;border-radius:18px;padding:28px 36px;max-width:380px;box-shadow:0 20px 25px -5px rgba(0,0,0,0.5);">
                         <i class="fa-solid fa-spinner fa-spin" style="font-size:2.5rem;color:#6366f1;margin-bottom:14px;"></i>
                         <h3 style="margin:0 0 8px 0;font-size:1.15rem;font-weight:700;">Memverifikasi Pembayaran...</h3>
-                        <p style="margin:0;font-size:0.85rem;color:#94a3b8;">Sedang memeriksa status pembayaran QRIS ke Midtrans. Mohon tunggu sebentar...</p>
+                        <p style="margin:0;font-size:0.85rem;color:#94a3b8;">Sedang memeriksa status pembayaran ke Payment Gateway. Mohon tunggu sebentar...</p>
                     </div>
                 `;
                 document.body.appendChild(overlay);
@@ -1428,17 +1439,28 @@
                 },
                 body: JSON.stringify({ order_id: orderId })
             })
-            .then(res => res.json())
-            .then(res => {
+            .then(async res => {
+                const data = await res.json().catch(() => ({}));
+                return { statusCode: res.status, data: data };
+            })
+            .then(({ statusCode, data: res }) => {
                 if (overlay) overlay.remove();
 
+                if (statusCode === 403 || statusCode === 404 || statusCode === 422) {
+                    localStorage.removeItem(PENDING_TOPUP_KEY);
+                    if (!silentIfPending && res.message) {
+                        alert(res.message);
+                    }
+                    return;
+                }
+
                 if (res.status === 'success') {
-                    localStorage.removeItem('pending_topup_order_id');
+                    localStorage.removeItem(PENDING_TOPUP_KEY);
                     alert(res.message || 'Top Up Saldo berhasil ditambahkan!');
                     window.location.reload();
                 } else if (res.status === 'pending') {
                     if (!silentIfPending) {
-                        alert(res.message || 'Pembayaran QRIS belum diselesaikan. Silakan scan QRIS dan lakukan pembayaran.');
+                        alert(res.message || 'Pembayaran belum diselesaikan. Silakan selesaikan pembayaran Anda.');
                     }
                 } else {
                     if (!silentIfPending) {
@@ -1456,7 +1478,7 @@
         }
 
         function checkClientPendingTopup() {
-            const oid = localStorage.getItem('pending_topup_order_id');
+            const oid = localStorage.getItem(PENDING_TOPUP_KEY);
             verifyAndFinishTopup(oid, false);
         }
 
@@ -1484,7 +1506,7 @@
                 .catch(err => console.error(err));
             }
 
-            const pendingOid = urlParams.get('duitku_topup_order_id') || localStorage.getItem('pending_topup_order_id');
+            const pendingOid = urlParams.get('duitku_topup_order_id') || localStorage.getItem(PENDING_TOPUP_KEY);
             if (pendingOid) {
                 if (urlParams.get('duitku_topup_order_id')) {
                     window.history.replaceState({}, document.title, '{{ route("dashboard") }}');
