@@ -9,6 +9,7 @@ use App\Models\Informasi;
 use App\Services\TagihanService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class AuthController extends Controller
 {
@@ -119,11 +120,14 @@ class AuthController extends Controller
             ? 'https://app.sandbox.midtrans.com/snap/snap.js'
             : 'https://app.midtrans.com/snap/snap.js';
 
+        $profile = DB::table('tb_profile')->where('id_profile', 1)->first();
+
         return view('dashboard', [
             'user' => $user,
             'pelanggan' => $pelanggan,
             'saldo' => $saldo,
             'mutasiSaldo' => $mutasiSaldo,
+            'profile' => $profile,
             'activeProvider' => $activeProvider,
             'clientKey' => $clientKey,
             'snapJsUrl' => $snapJsUrl,

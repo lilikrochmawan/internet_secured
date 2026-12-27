@@ -383,6 +383,44 @@ class PaymentController extends Controller
         ]);
 
         $nominal = (int) $request->nominal;
+        $profile = DB::table('tb_profile')->where('id_profile', 1)->first();
+        $feeType = $profile->admin_fee_type ?? 'flat';
+        $paymentMethod = $request->input('payment_method', 'qris');
+
+        if ($feeType === 'flat') {
+            $adminFee = (int) ($profile->admin_fee_flat ?? 2000);
+            $feeName = 'Biaya Admin';
+        } else {
+            if ($paymentMethod === 'qris') {
+                if (($profile->admin_fee_qris_status ?? 1) == 0) {
+                    return response()->json(['error' => 'Metode pembayaran QRIS dinonaktifkan oleh administrator.'], 422);
+                }
+                if (($profile->admin_fee_qris_type ?? 'percentage') === 'percentage') {
+                    $adminFee = (int) round($nominal * (($profile->admin_fee_qris_value ?? 0.70) / 100));
+                    $feeName = 'Biaya Admin QRIS (' . ($profile->admin_fee_qris_value ?? 0.70) . '%)';
+                } else {
+                    $adminFee = (int) ($profile->admin_fee_qris_value ?? 0);
+                    $feeName = 'Biaya Admin QRIS';
+                }
+            } elseif ($paymentMethod === 'va') {
+                if (($profile->admin_fee_va_status ?? 1) == 0) {
+                    return response()->json(['error' => 'Metode pembayaran VA dinonaktifkan oleh administrator.'], 422);
+                }
+                $adminFee = (int) ($profile->admin_fee_va ?? 4000);
+                $feeName = 'Biaya Admin VA';
+            } elseif ($paymentMethod === 'retail') {
+                if (($profile->admin_fee_retail_status ?? 1) == 0) {
+                    return response()->json(['error' => 'Metode pembayaran retail dinonaktifkan oleh administrator.'], 422);
+                }
+                $adminFee = (int) ($profile->admin_fee_retail ?? 3000);
+                $feeName = 'Biaya Admin Retail';
+            } else {
+                $adminFee = (int) round($nominal * 0.007);
+                $feeName = 'Biaya Admin';
+            }
+        }
+
+        $totalPayment = $nominal + $adminFee;
 
         $pgate = Pgate::first();
         if (!$pgate) {
@@ -390,26 +428,36 @@ class PaymentController extends Controller
         }
 
         $provider = strtolower((string) ($pgate->provider ?? 'midtrans'));
-        $orderId = 'TOPUP-' . $pelanggan->id_pelanggan . '-' . time();
+        $orderId = 'TOPUP-' . $pelanggan->id_pelanggan . '-' . time() . '-n' . $nominal;
 
         if ($provider === 'duitku') {
+            $duitkuMethod = $this->duitkuService->mapPaymentMethod($pgate, $feeType, $paymentMethod);
+            $duitkuItems = [
+                [
+                    'name' => 'Top Up Saldo Akun Pelanggan',
+                    'price' => $nominal,
+                    'quantity' => 1,
+                ],
+            ];
+            if ($adminFee > 0) {
+                $duitkuItems[] = [
+                    'name' => mb_substr($feeName, 0, 50),
+                    'price' => $adminFee,
+                    'quantity' => 1,
+                ];
+            }
+
             $res = $this->duitkuService->createTransaction($pgate, [
                 'merchantOrderId' => $orderId,
-                'paymentAmount' => $nominal,
-                'paymentMethod' => trim((string) ($pgate->duitku_qris_method ?: 'SP')),
+                'paymentAmount' => $totalPayment,
+                'paymentMethod' => $duitkuMethod,
                 'productDetails' => 'Top Up Saldo Akun Pelanggan - ' . $pelanggan->nama_pelanggan,
                 'customerVaName' => $pelanggan->nama_pelanggan,
                 'email' => $user->email ?: ($pelanggan->kode_pelanggan . '@pelanggan.local'),
                 'phoneNumber' => $pelanggan->no_telp,
                 'callbackUrl' => route('payment.duitku_callback'),
                 'returnUrl' => route('dashboard', ['duitku_topup_order_id' => $orderId]),
-                'itemDetails' => [
-                    [
-                        'name' => 'Top Up Saldo Akun Pelanggan',
-                        'price' => $nominal,
-                        'quantity' => 1,
-                    ],
-                ],
+                'itemDetails' => $duitkuItems,
                 'customerDetail' => [
                     'firstName' => $pelanggan->nama_pelanggan,
                     'email' => $user->email ?: ($pelanggan->kode_pelanggan . '@pelanggan.local'),
@@ -431,6 +479,8 @@ class PaymentController extends Controller
                 'reference' => $res['reference'],
                 'order_id' => $orderId,
                 'nominal' => $nominal,
+                'admin_fee' => $adminFee,
+                'total_payment' => $totalPayment,
             ]);
         }
 
@@ -440,19 +490,29 @@ class PaymentController extends Controller
 
         $notificationUrl = route('payment.notification');
 
+        $midtransItems = [
+            [
+                'id' => 'TOPUP-' . $pelanggan->id_pelanggan,
+                'price' => $nominal,
+                'quantity' => 1,
+                'name' => 'Top Up Saldo Akun Pelanggan',
+            ],
+        ];
+        if ($adminFee > 0) {
+            $midtransItems[] = [
+                'id' => 'ADMIN-TOPUP-001',
+                'price' => $adminFee,
+                'quantity' => 1,
+                'name' => $feeName,
+            ];
+        }
+
         $payload = [
             'transaction_details' => [
                 'order_id' => $orderId,
-                'gross_amount' => $nominal,
+                'gross_amount' => $totalPayment,
             ],
-            'item_details' => [
-                [
-                    'id' => 'TOPUP-' . $pelanggan->id_pelanggan,
-                    'price' => $nominal,
-                    'quantity' => 1,
-                    'name' => 'Top Up Saldo Akun Pelanggan',
-                ]
-            ],
+            'item_details' => $midtransItems,
             'customer_details' => [
                 'first_name' => $pelanggan->nama_pelanggan,
                 'phone' => $pelanggan->no_telp,
@@ -462,9 +522,19 @@ class PaymentController extends Controller
                 'finish' => route('dashboard'),
             ],
             'notification_url' => $notificationUrl,
-            // Sesuai ketentuan: pembayaran menggunakan Midtrans QRIS
-            'enabled_payments' => ['qris', 'gopay', 'shopeepay', 'other_qris'],
         ];
+
+        if ($feeType === 'payment_method') {
+            if ($paymentMethod === 'qris') {
+                $payload['enabled_payments'] = ['qris', 'gopay', 'shopeepay', 'other_qris'];
+            } elseif ($paymentMethod === 'va') {
+                $payload['enabled_payments'] = ['bca_va', 'bni_va', 'bri_va', 'cimb_va', 'other_va'];
+            } elseif ($paymentMethod === 'retail') {
+                $payload['enabled_payments'] = ['indomaret', 'alfamart'];
+            }
+        } else {
+            $payload['enabled_payments'] = ['qris', 'gopay', 'shopeepay', 'other_qris'];
+        }
 
         $isSandbox = $pgate->mode === 'sandbox' || (!$pgate->mode && str_starts_with($pgate->tclientkey, 'SB-'));
         $apiUrl = $isSandbox
@@ -597,7 +667,14 @@ class PaymentController extends Controller
         }
 
         $id_pelanggan = (int) $parts[1];
-        $grossAmount = isset($payload['gross_amount']) ? (int) round((float) $payload['gross_amount']) : 0;
+        $grossAmount = isset($payload['gross_amount'])
+            ? (int) round((float) $payload['gross_amount'])
+            : (isset($payload['amount']) ? (int) round((float) $payload['amount']) : 0);
+
+        $encodedNominal = 0;
+        if (isset($parts[3]) && str_starts_with($parts[3], 'n')) {
+            $encodedNominal = (int) substr($parts[3], 1);
+        }
 
         // Cek jika sudah pernah dicatat mutasinya
         $existingMutasi = SaldoMutasi::where('keterangan', 'like', "%{$orderId}%")->first();
@@ -617,10 +694,18 @@ class PaymentController extends Controller
             return response()->json(['status' => 'error', 'message' => 'Pelanggan tidak ditemukan.'], 404);
         }
 
-        // Jika grossAmount tidak disertakan di payload, ambil langsung dari Midtrans API
+        // Jika grossAmount tidak disertakan di payload, ambil langsung dari API Gateway
+        $pgate = Pgate::first();
+        $provider = strtolower((string) ($pgate?->provider ?? 'midtrans'));
+        $gatewayName = $provider === 'duitku' ? 'Duitku' : 'Midtrans';
+
         if ($grossAmount <= 0) {
-            $pgate = Pgate::first();
-            if ($pgate && $pgate->tserverkey) {
+            if ($pgate && $provider === 'duitku') {
+                $res = $this->duitkuService->checkTransactionStatus($pgate, $orderId);
+                if ($res['success'] && !empty($res['amount'])) {
+                    $grossAmount = (int) round((float) $res['amount']);
+                }
+            } elseif ($pgate && $pgate->tserverkey) {
                 $isSandbox = $pgate->mode === 'sandbox' || (!$pgate->mode && str_starts_with($pgate->tclientkey, 'SB-'));
                 $baseUrl = $isSandbox ? 'https://api.sandbox.midtrans.com/v2' : 'https://api.midtrans.com/v2';
                 $res = Http::withBasicAuth($pgate->tserverkey, '')->get("{$baseUrl}/{$orderId}/status");
@@ -631,33 +716,37 @@ class PaymentController extends Controller
             }
         }
 
-        if ($grossAmount <= 0) {
-            Log::error("Topup order {$orderId} failed: Gross amount 0 or invalid.");
+        $creditAmount = $encodedNominal > 0
+            ? ($grossAmount > 0 ? min($encodedNominal, $grossAmount) : $encodedNominal)
+            : $grossAmount;
+
+        if ($creditAmount <= 0) {
+            Log::error("Topup order {$orderId} failed: Credit amount 0 or invalid.");
             return response()->json(['status' => 'error', 'message' => 'Nominal top up tidak valid.'], 400);
         }
 
-        DB::transaction(function() use ($pelanggan, $grossAmount, $orderId) {
+        DB::transaction(function() use ($pelanggan, $creditAmount, $orderId, $gatewayName) {
             $locked = Pelanggan::lockForUpdate()->find($pelanggan->id_pelanggan);
             $saldoAwal = (int) ($locked->saldo ?? 0);
-            $saldoAkhir = $saldoAwal + $grossAmount;
+            $saldoAkhir = $saldoAwal + $creditAmount;
             $locked->update(['saldo' => $saldoAkhir]);
 
             SaldoMutasi::create([
                 'id_pelanggan' => $locked->id_pelanggan,
                 'tipe' => 'masuk',
-                'jumlah' => $grossAmount,
+                'jumlah' => $creditAmount,
                 'saldo_awal' => $saldoAwal,
                 'saldo_akhir' => $saldoAkhir,
                 'kategori' => 'topup_qris',
-                'keterangan' => "Top Up Saldo via Midtrans QRIS (Order ID: {$orderId})",
+                'keterangan' => "Top Up Saldo via {$gatewayName} (Order ID: {$orderId})",
                 'created_by' => null,
             ]);
 
             // Catat di Buku Kas sesuai ketentuan pembukuan
             DB::table('tb_kas')->insert([
                 'tgl_kas' => date('Y-m-d'),
-                'keterangan' => "[TOPUP SALDO QRIS] " . $locked->nama_pelanggan . " (" . $locked->kode_pelanggan . ") - Order: " . $orderId,
-                'penerimaan' => $grossAmount,
+                'keterangan' => "[TOPUP SALDO {$gatewayName}] " . $locked->nama_pelanggan . " (" . $locked->kode_pelanggan . ") - Order: " . $orderId,
+                'penerimaan' => $creditAmount,
                 'pengeluaran' => 0,
                 'bayar_saldo' => 0,
                 'jenis_kas' => 'topup',
@@ -667,12 +756,12 @@ class PaymentController extends Controller
             ]);
         });
 
-        Log::info("Topup order {$orderId} successfully completed for Pelanggan {$pelanggan->nama_pelanggan} (+Rp {$grossAmount}).");
+        Log::info("Topup order {$orderId} successfully completed for Pelanggan {$pelanggan->nama_pelanggan} (+Rp {$creditAmount}).");
 
         $updatedPelanggan = Pelanggan::find($id_pelanggan);
         return response()->json([
             'status' => 'success',
-            'message' => 'Top Up Saldo sebesar Rp ' . number_format($grossAmount, 0, ',', '.') . ' berhasil ditambahkan ke akun Anda!',
+            'message' => 'Top Up Saldo sebesar Rp ' . number_format($creditAmount, 0, ',', '.') . ' berhasil ditambahkan ke akun Anda!',
             'saldo' => (int) ($updatedPelanggan->saldo ?? 0),
             'saldo_formatted' => 'Rp ' . number_format($updatedPelanggan->saldo ?? 0, 0, ',', '.'),
         ]);

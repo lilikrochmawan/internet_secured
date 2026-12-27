@@ -1105,11 +1105,20 @@
     </div>
 
     <!-- Modal Top Up Saldo Client -->
+    @php
+        $topupFeeType = $profile->admin_fee_type ?? 'flat';
+        $topupFlatFee = (int) ($profile->admin_fee_flat ?? 2000);
+        $topupQrisOn = ($profile->admin_fee_qris_status ?? 1) == 1;
+        $topupVaOn = ($profile->admin_fee_va_status ?? 1) == 1;
+        $topupRetailOn = ($profile->admin_fee_retail_status ?? 1) == 1;
+        $topupDefaultMethod = $topupQrisOn ? 'qris' : ($topupVaOn ? 'va' : ($topupRetailOn ? 'retail' : 'qris'));
+        $topupGatewayName = (($activeProvider ?? 'midtrans') === 'duitku') ? 'Duitku' : 'Midtrans';
+    @endphp
     <div id="modalClientTopup" style="display:none; position:fixed; z-index:9999; left:0; top:0; width:100%; height:100%; background:rgba(11,17,36,0.85); backdrop-filter:blur(6px); align-items:center; justify-content:center; padding:16px;">
-        <div style="background:#0f172a; border:1px solid rgba(99,102,241,0.3); border-radius:24px; width:min(440px, 100%); padding:24px; box-shadow:0 25px 50px rgba(0,0,0,0.5); color:#f8fafc; animation:modalSlide 0.2s ease-out;">
+        <div style="background:#0f172a; border:1px solid rgba(99,102,241,0.3); border-radius:24px; width:min(440px, 100%); padding:24px; box-shadow:0 25px 50px rgba(0,0,0,0.5); color:#f8fafc; animation:modalSlide 0.2s ease-out; max-height:92vh; overflow-y:auto;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:18px;">
                 <h3 style="margin:0; font-size:1.15rem; font-weight:700; display:flex; align-items:center; gap:8px;">
-                    <i class="fa-solid fa-qrcode" style="color:#818cf8;"></i> Top Up Saldo (Midtrans QRIS)
+                    <i class="fa-solid fa-qrcode" style="color:#818cf8;"></i> Top Up Saldo ({{ $topupGatewayName }})
                 </h3>
                 <button type="button" onclick="closeClientTopupModal()" style="background:transparent; border:none; color:#94a3b8; font-size:1.4rem; cursor:pointer;">&times;</button>
             </div>
@@ -1125,7 +1134,7 @@
                 </label>
                 <div style="position:relative;">
                     <span style="position:absolute; left:14px; top:50%; transform:translateY(-50%); font-weight:700; color:#818cf8;">Rp</span>
-                    <input type="number" id="clientTopupAmount" placeholder="Minimal 10.000" min="10000" step="1000" style="width:100%; height:46px; border-radius:12px; background:rgba(30,41,59,0.8); border:1px solid rgba(148,163,184,0.2); color:white; padding-left:44px; padding-right:14px; font-size:1.05rem; font-weight:700; outline:none; box-sizing:border-box;">
+                    <input type="number" id="clientTopupAmount" placeholder="Minimal 10.000" min="10000" step="1000" oninput="updateTopupFeeSummary()" style="width:100%; height:46px; border-radius:12px; background:rgba(30,41,59,0.8); border:1px solid rgba(148,163,184,0.2); color:white; padding-left:44px; padding-right:14px; font-size:1.05rem; font-weight:700; outline:none; box-sizing:border-box;">
                 </div>
                 <div style="margin-top:10px; display:flex; flex-wrap:wrap; gap:6px;">
                     <button type="button" onclick="setClientTopup(20000)" style="background:rgba(30,41,59,0.9); border:1px solid rgba(148,163,184,0.2); color:#cbd5e1; border-radius:8px; padding:6px 12px; font-size:0.8rem; font-weight:600; cursor:pointer;">+20.000</button>
@@ -1135,15 +1144,67 @@
                 </div>
             </div>
 
+            @if($topupFeeType === 'payment_method')
+            <div style="margin-bottom:16px;">
+                <label style="display:block; font-size:0.82rem; font-weight:600; color:var(--text-gray); margin-bottom:8px;">Metode Pembayaran *</label>
+                <div style="display:flex; flex-direction:column; gap:8px;">
+                    @if($topupQrisOn)
+                    <label style="display:flex; align-items:center; justify-content:space-between; padding:10px 12px; border:1px solid rgba(148,163,184,0.25); border-radius:12px; cursor:pointer; background:rgba(30,41,59,0.6);">
+                        <span style="display:flex; align-items:center; gap:8px; font-size:0.85rem; font-weight:600;">
+                            <input type="radio" name="topup_payment_method" value="qris" {{ $topupDefaultMethod === 'qris' ? 'checked' : '' }} onchange="updateTopupFeeSummary()" style="accent-color:#6366f1;">
+                            QRIS / E-Wallet
+                        </span>
+                        <span style="font-size:0.78rem; color:#a5b4fc; font-weight:600;">
+                            {{ ($profile->admin_fee_qris_type ?? 'percentage') === 'percentage' ? '+' . ($profile->admin_fee_qris_value ?? 0.70) . '%' : '+Rp ' . number_format($profile->admin_fee_qris_value ?? 0, 0, ',', '.') }}
+                        </span>
+                    </label>
+                    @endif
+                    @if($topupVaOn)
+                    <label style="display:flex; align-items:center; justify-content:space-between; padding:10px 12px; border:1px solid rgba(148,163,184,0.25); border-radius:12px; cursor:pointer; background:rgba(30,41,59,0.6);">
+                        <span style="display:flex; align-items:center; gap:8px; font-size:0.85rem; font-weight:600;">
+                            <input type="radio" name="topup_payment_method" value="va" {{ $topupDefaultMethod === 'va' ? 'checked' : '' }} onchange="updateTopupFeeSummary()" style="accent-color:#6366f1;">
+                            Virtual Account (VA)
+                        </span>
+                        <span style="font-size:0.78rem; color:#a5b4fc; font-weight:600;">+Rp {{ number_format($profile->admin_fee_va ?? 4000, 0, ',', '.') }}</span>
+                    </label>
+                    @endif
+                    @if($topupRetailOn)
+                    <label style="display:flex; align-items:center; justify-content:space-between; padding:10px 12px; border:1px solid rgba(148,163,184,0.25); border-radius:12px; cursor:pointer; background:rgba(30,41,59,0.6);">
+                        <span style="display:flex; align-items:center; gap:8px; font-size:0.85rem; font-weight:600;">
+                            <input type="radio" name="topup_payment_method" value="retail" {{ $topupDefaultMethod === 'retail' ? 'checked' : '' }} onchange="updateTopupFeeSummary()" style="accent-color:#6366f1;">
+                            Gerai Retail (Indomaret/Alfamart)
+                        </span>
+                        <span style="font-size:0.78rem; color:#a5b4fc; font-weight:600;">+Rp {{ number_format($profile->admin_fee_retail ?? 3000, 0, ',', '.') }}</span>
+                    </label>
+                    @endif
+                </div>
+            </div>
+            @endif
+
+            <div style="background:rgba(15,23,42,0.75); border:1px solid rgba(148,163,184,0.2); border-radius:12px; padding:12px 14px; margin-bottom:16px; font-size:0.82rem;">
+                <div style="display:flex; justify-content:space-between; margin-bottom:6px; color:#cbd5e1;">
+                    <span>Nominal Saldo Masuk:</span>
+                    <strong id="topupSummaryNominal">Rp 0</strong>
+                </div>
+                <div style="display:flex; justify-content:space-between; margin-bottom:8px; color:#cbd5e1;">
+                    <span id="topupSummaryFeeLabel">Biaya Admin:</span>
+                    <strong id="topupSummaryFee">Rp 0</strong>
+                </div>
+                <div style="display:flex; justify-content:space-between; border-top:1px dashed rgba(148,163,184,0.25); padding-top:8px; color:#a5b4fc; font-size:0.92rem;">
+                    <strong>Total Pembayaran:</strong>
+                    <strong id="topupSummaryTotal">Rp 0</strong>
+                </div>
+            </div>
+
             <div style="background:rgba(15,23,42,0.6); border:1px solid rgba(148,163,184,0.15); border-radius:12px; padding:12px; margin-bottom:20px; font-size:0.78rem; color:var(--text-dim); line-height:1.5;">
                 <i class="fa-solid fa-circle-info" style="color:#38bdf8; margin-right:4px;"></i>
-                Pembayaran menggunakan <strong>Midtrans QRIS</strong>. Anda dapat membayar menggunakan GoPay, ShopeePay, BCA QRIS, Dana, OVO, LinkAja, atau seluruh aplikasi mobile banking.
+                Pembayaran menggunakan <strong>{{ $topupGatewayName }}</strong>. Saldo yang masuk ke akun Anda adalah sebesar nominal top up (di luar biaya admin).
             </div>
 
             <div style="display:flex; gap:10px;">
                 <button type="button" onclick="closeClientTopupModal()" style="flex:1; background:rgba(148,163,184,0.15); color:white; border:none; padding:12px; border-radius:12px; font-weight:600; cursor:pointer;">Batal</button>
                 <button type="button" id="btnSubmitClientTopup" onclick="processClientTopup()" style="flex:2; background:linear-gradient(135deg, #6366f1, #4f46e5); color:white; border:none; padding:12px; border-radius:12px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px; box-shadow:0 4px 12px rgba(79,70,229,0.4);">
-                    <i class="fa-solid fa-qrcode"></i> Lanjut Bayar QRIS
+                    <i class="fa-solid fa-qrcode"></i> Lanjut Bayar
                 </button>
             </div>
         </div>
@@ -1185,8 +1246,58 @@
     @endif
 
     <script>
+        const topupFeeConfig = {
+            type: '{{ $profile->admin_fee_type ?? 'flat' }}',
+            flatFee: {{ (int) ($profile->admin_fee_flat ?? 2000) }},
+            qrisType: '{{ $profile->admin_fee_qris_type ?? 'percentage' }}',
+            qrisVal: {{ (float) ($profile->admin_fee_qris_value ?? 0.70) }},
+            vaFee: {{ (int) ($profile->admin_fee_va ?? 4000) }},
+            retailFee: {{ (int) ($profile->admin_fee_retail ?? 3000) }},
+        };
+
+        function formatRupiahClient(val) {
+            return 'Rp ' + Math.max(0, Math.round(val)).toLocaleString('id-ID');
+        }
+
+        function updateTopupFeeSummary() {
+            const nominal = Math.max(0, parseInt(document.getElementById('clientTopupAmount')?.value || 0) || 0);
+            let fee = 0;
+            let feeLabel = 'Biaya Admin:';
+
+            if (nominal > 0) {
+                if (topupFeeConfig.type === 'flat') {
+                    fee = topupFeeConfig.flatFee;
+                    feeLabel = 'Biaya Admin:';
+                } else {
+                    const selectedEl = document.querySelector('input[name="topup_payment_method"]:checked');
+                    const method = selectedEl ? selectedEl.value : 'qris';
+                    if (method === 'qris') {
+                        if (topupFeeConfig.qrisType === 'percentage') {
+                            fee = Math.round(nominal * (topupFeeConfig.qrisVal / 100));
+                            feeLabel = 'Biaya Admin QRIS (' + topupFeeConfig.qrisVal + '%):';
+                        } else {
+                            fee = topupFeeConfig.qrisVal;
+                            feeLabel = 'Biaya Admin QRIS:';
+                        }
+                    } else if (method === 'va') {
+                        fee = topupFeeConfig.vaFee;
+                        feeLabel = 'Biaya Admin VA:';
+                    } else if (method === 'retail') {
+                        fee = topupFeeConfig.retailFee;
+                        feeLabel = 'Biaya Admin Retail:';
+                    }
+                }
+            }
+
+            document.getElementById('topupSummaryNominal').textContent = formatRupiahClient(nominal);
+            document.getElementById('topupSummaryFeeLabel').textContent = feeLabel;
+            document.getElementById('topupSummaryFee').textContent = formatRupiahClient(fee);
+            document.getElementById('topupSummaryTotal').textContent = formatRupiahClient(nominal + fee);
+        }
+
         function openClientTopupModal() {
             document.getElementById('modalClientTopup').style.display = 'flex';
+            updateTopupFeeSummary();
             document.getElementById('clientTopupAmount').focus();
         }
         function closeClientTopupModal() {
@@ -1194,6 +1305,7 @@
         }
         function setClientTopup(val) {
             document.getElementById('clientTopupAmount').value = val;
+            updateTopupFeeSummary();
         }
 
         function openClientHistoryModal() {
@@ -1213,7 +1325,10 @@
 
             const btn = document.getElementById('btnSubmitClientTopup');
             btn.disabled = true;
-            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Menyiapkan QRIS...';
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Menyiapkan Pembayaran...';
+
+            const selectedMethodEl = document.querySelector('input[name="topup_payment_method"]:checked');
+            const selectedMethod = selectedMethodEl ? selectedMethodEl.value : 'qris';
 
             fetch('{{ route("client.saldo.topup_charge") }}', {
                 method: 'POST',
@@ -1222,12 +1337,12 @@
                     'X-CSRF-TOKEN': '{{ csrf_token() }}',
                     'Accept': 'application/json'
                 },
-                body: JSON.stringify({ nominal: nominal })
+                body: JSON.stringify({ nominal: nominal, payment_method: selectedMethod })
             })
             .then(res => res.json())
             .then(data => {
                 btn.disabled = false;
-                btn.innerHTML = '<i class="fa-solid fa-qrcode"></i> Lanjut Bayar QRIS';
+                btn.innerHTML = '<i class="fa-solid fa-qrcode"></i> Lanjut Bayar';
 
                 if (data.provider === 'duitku' && data.payment_url) {
                     closeClientTopupModal();
