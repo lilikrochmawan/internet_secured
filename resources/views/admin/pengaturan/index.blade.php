@@ -809,6 +809,11 @@
                         <input type="text" id="token" name="token" class="form-control" value="{{ $token->token ?? '' }}" placeholder="Masukkan token fonnte Anda">
                         <small style="color:var(--text-gray); margin-top:4px;">Token ini digunakan oleh server untuk mengirim notifikasi tagihan ke no WhatsApp pelanggan via Fonnte.</small>
                     </div>
+                    <div class="form-group">
+                        <label for="fonnte_delay">Jeda Pengiriman Per Pesan (Detik)</label>
+                        <input type="number" id="fonnte_delay" name="fonnte_delay" class="form-control" min="0" max="300" value="{{ $token->fonnte_delay ?? 5 }}" placeholder="Contoh: 5">
+                        <small style="color:var(--text-gray); margin-top:4px;">Jeda waktu antar pesan saat broadcast/job harian Fonnte untuk mencegah spam/blokir nomor (0 = tanpa jeda, disarankan 3-10 detik).</small>
+                    </div>
                 </div>
 
                 <div id="bablast_config" style="display: {{ ($token->wa_gateway ?? '') === 'bablast' ? 'block' : 'none' }};">

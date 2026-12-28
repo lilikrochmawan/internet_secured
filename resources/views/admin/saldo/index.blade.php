@@ -526,6 +526,7 @@
                             @php
                                 $kategoriLabel = [
                                     'topup_manual' => 'Top Up Manual',
+                                    'promo_voucher' => 'Bonus Promo / Voucher',
                                     'topup_midtrans' => 'Midtrans QRIS',
                                     'bayar_tagihan' => 'Bayar Tagihan',
                                     'autodebet' => 'Autodebet Saldo',
@@ -738,9 +739,9 @@
                     <textarea name="keterangan" id="topup_keterangan" rows="2" class="form-control" placeholder="Contoh: Pembayaran tunai di loket kasir" style="border: 1px solid #cbd5e1; border-radius: 10px; padding: 8px 12px; font-size: 0.9rem; width: 100%;"></textarea>
                 </div>
 
-                <div class="form-group" style="margin-bottom: 24px; padding: 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px;">
+                <div id="catatDiKasBox" class="form-group" style="margin-bottom: 12px; padding: 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px;">
                     <label style="display: flex; align-items: center; gap: 10px; margin: 0; cursor: pointer;">
-                        <input type="checkbox" name="catat_di_kas" value="1" checked style="width: 18px; height: 18px; accent-color: #4f46e5;">
+                        <input type="checkbox" name="catat_di_kas" id="catat_di_kas" value="1" checked style="width: 18px; height: 18px; accent-color: #4f46e5;">
                         <span style="font-size: 0.85rem; color: #1e293b; font-weight: 600;">
                             Catat transaksi ini ke Buku Kas (tb_kas)
                         </span>
@@ -749,6 +750,52 @@
                         Centang ini jika uang tunai fisik/transfer diterima langsung di kas kantor agar Buku Kas terupdate otomatis.
                     </small>
                 </div>
+
+                <div id="promoVoucherBox" class="form-group" style="margin-bottom: 24px; padding: 12px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 10px;">
+                    <label style="display: flex; align-items: center; gap: 10px; margin: 0; cursor: pointer;">
+                        <input type="checkbox" name="is_promo_voucher" id="is_promo_voucher" value="1" onchange="togglePromoVoucherOption()" style="width: 18px; height: 18px; accent-color: #d97706;">
+                        <span style="font-size: 0.85rem; color: #92400e; font-weight: 700;">
+                            <i class="fa-solid fa-ticket"></i> Bonus Promo / Voucher (Kurangi Buku Kas Otomatis)
+                        </span>
+                    </label>
+                    <small style="color: #b45309; font-size: 0.75rem; display: block; margin-top: 4px; margin-left: 28px;">
+                        Centang jika saldo ini berasal dari promo/voucher. Saldo pelanggan bertambah &amp; Buku Kas otomatis mencatat pengeluaran sebesar nominal ini agar kas tidak selisih.
+                    </small>
+                </div>
+
+                <script>
+                    function togglePromoVoucherOption() {
+                        const promoChk = document.getElementById('is_promo_voucher');
+                        const kasChk = document.getElementById('catat_di_kas');
+                        const kasBox = document.getElementById('catatDiKasBox');
+                        if (!promoChk || !kasChk || !kasBox) return;
+
+                        if (promoChk.checked) {
+                            kasChk.checked = false;
+                            kasBox.style.opacity = '0.5';
+                            kasChk.disabled = true;
+                        } else {
+                            kasChk.disabled = false;
+                            kasBox.style.opacity = '1';
+                        }
+                    }
+
+                    document.querySelectorAll('input[name="tipe"]').forEach(radio => {
+                        radio.addEventListener('change', function() {
+                            const promoBox = document.getElementById('promoVoucherBox');
+                            const promoChk = document.getElementById('is_promo_voucher');
+                            if (!promoBox || !promoChk) return;
+
+                            if (this.value === 'keluar') {
+                                promoChk.checked = false;
+                                togglePromoVoucherOption();
+                                promoBox.style.display = 'none';
+                            } else {
+                                promoBox.style.display = 'block';
+                            }
+                        });
+                    });
+                </script>
 
                 <div style="display: flex; justify-content: flex-end; gap: 10px;">
                     <button type="button" class="btn btn-secondary" onclick="closeTopupModal()">Batal</button>

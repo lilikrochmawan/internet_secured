@@ -13,7 +13,11 @@ class WaToken extends Model
     protected $fillable = [
         'id_token',
         'token',
+        'fonnte_delay',
         'status',
+        'wa_gateway',
+        'bablast_token',
+        'bablast_media_token',
     ];
 
     /**

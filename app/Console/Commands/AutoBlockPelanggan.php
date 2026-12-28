@@ -281,8 +281,8 @@ class AutoBlockPelanggan extends Command
                             Log::warning('AutoBlockPelanggan: Gagal kirim WA pemblokiran ke ' . $pelanggan->nama_pelanggan);
                         }
 
-                        // Jeda 5 detik antar pengiriman pesan WA untuk menghindari rate limit Fonnte
-                        sleep(5);
+                        // Jeda antar pengiriman pesan WA sesuai pengaturan Fonnte untuk menghindari rate limit
+                        app(\App\Services\WhatsAppService::class)->sleepIfFonnte(1);
                     }
                 }
 

@@ -1163,9 +1163,12 @@ class AdminTransaksiController extends Controller
                 continue;
             }
 
-            // Jeda 10 detik untuk mencegah rate limit/spam block (kecuali indeks pertama)
+            // Jeda antar pesan jika menggunakan Fonnte (kecuali indeks pertama)
             if ($index > 0) {
-                // sleep(10);
+                if (function_exists('set_time_limit')) {
+                    @set_time_limit(0);
+                }
+                app(\App\Services\WhatsAppService::class)->sleepIfFonnte($index);
             }
 
             $pesan = $notifSetting->pesan_notifikasi;
@@ -1277,9 +1280,12 @@ class AdminTransaksiController extends Controller
                 continue;
             }
 
-            // Jeda 10 detik untuk mencegah rate limit/spam block (kecuali indeks pertama)
+            // Jeda antar pesan jika menggunakan Fonnte (kecuali indeks pertama)
             if ($index > 0) {
-                // sleep(10);
+                if (function_exists('set_time_limit')) {
+                    @set_time_limit(0);
+                }
+                app(\App\Services\WhatsAppService::class)->sleepIfFonnte($index);
             }
 
             $pesan = $reminderSetting->pesan_reminder;
@@ -1472,9 +1478,12 @@ class AdminTransaksiController extends Controller
                 $waMessage = 'Terblokir di Mikrotik (WA tidak aktif/token kosong)';
 
                 if ($blokirSetting && $blokirSetting->status_blokir === 'aktif' && $tokenInfo && !empty($tokenInfo->token) && !empty($pelanggan->no_telp)) {
-                    // Jeda 10 detik jika ini bukan pengiriman pertama
+                    // Jeda antar pesan jika menggunakan Fonnte (kecuali pengiriman pertama)
                     if ($successCount > 0) {
-                        // sleep(10);
+                        if (function_exists('set_time_limit')) {
+                            @set_time_limit(0);
+                        }
+                        app(\App\Services\WhatsAppService::class)->sleepIfFonnte($successCount);
                     }
 
                     $pesan = $blokirSetting->pesan_blokir;

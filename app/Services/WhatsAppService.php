@@ -9,6 +9,26 @@ use Illuminate\Support\Facades\Log;
 class WhatsAppService
 {
     public ?string $lastMessageId = null;
+
+    /**
+     * Terapkan jeda pengiriman antar pesan sesuai pengaturan tbl_token jika provider aktif adalah Fonnte.
+     */
+    public function sleepIfFonnte(int $index = 1): void
+    {
+        if ($index <= 0) {
+            return;
+        }
+
+        $tokenInfo = WaToken::find(1);
+        if (!$tokenInfo || ($tokenInfo->wa_gateway ?? 'fonnte') !== 'fonnte') {
+            return;
+        }
+
+        $delay = max(0, (int) ($tokenInfo->fonnte_delay ?? 5));
+        if ($delay > 0) {
+            sleep($delay);
+        }
+    }
     public function sendMessage(string $target, string $message, ?string $mediaUrl = null): bool
     {
         $tokenInfo = WaToken::find(1);

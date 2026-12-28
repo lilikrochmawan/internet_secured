@@ -96,6 +96,8 @@ class AdminSaldoController extends Controller
                 $saldoAwal = (int) ($pelanggan->saldo ?? 0);
                 $nominal = (int) $request->jumlah;
 
+                $isPromoVoucher = ($request->tipe === 'masuk') && $request->boolean('is_promo_voucher');
+
                 if ($request->tipe === 'keluar') {
                     if ($saldoAwal < $nominal) {
                         throw new \Exception("Saldo pelanggan tidak mencukupi untuk pengurangan ini! (Saldo saat ini: Rp " . number_format($saldoAwal, 0, ',', '.') . ")");
@@ -104,11 +106,15 @@ class AdminSaldoController extends Controller
                     $kategori = 'penyesuaian';
                 } else {
                     $saldoAkhir = $saldoAwal + $nominal;
-                    $kategori = 'topup_manual';
+                    $kategori = $isPromoVoucher ? 'promo_voucher' : 'topup_manual';
                 }
 
                 // Update saldo pelanggan
                 $pelanggan->update(['saldo' => $saldoAkhir]);
+
+                $defaultKet = $isPromoVoucher
+                    ? 'Bonus Promo / Voucher Saldo Pelanggan'
+                    : (($request->tipe === 'masuk') ? 'Top Up Saldo Manual oleh Admin/Kasir' : 'Pengurangan Saldo oleh Admin/Kasir');
 
                 // Insert mutasi log
                 SaldoMutasi::create([
@@ -118,12 +124,23 @@ class AdminSaldoController extends Controller
                     'saldo_awal' => $saldoAwal,
                     'saldo_akhir' => $saldoAkhir,
                     'kategori' => $kategori,
-                    'keterangan' => $request->keterangan ?: (($request->tipe === 'masuk') ? 'Top Up Saldo Manual oleh Admin/Kasir' : 'Pengurangan Saldo oleh Admin/Kasir'),
+                    'keterangan' => $request->keterangan ?: $defaultKet,
                     'created_by' => Auth::id(),
                 ]);
 
-                // Catat ke Buku Kas jika opsi dicentang
-                if ($request->filled('catat_di_kas') && in_array($request->catat_di_kas, [1, '1', 'on', 'true'])) {
+                // Catat ke Buku Kas: jika Bonus Promo/Voucher -> catat sebagai Pengeluaran Kas
+                if ($isPromoVoucher) {
+                    $ket = '[PROMO / VOUCHER SALDO] ' . $pelanggan->nama_pelanggan . ' (' . $pelanggan->kode_pelanggan . ') - ' . ($request->keterangan ?: 'Bonus Promo / Voucher');
+                    DB::table('tb_kas')->insert([
+                        'tgl_kas' => date('Y-m-d'),
+                        'keterangan' => $ket,
+                        'penerimaan' => 0,
+                        'pengeluaran' => $nominal,
+                        'jenis_kas' => 'promo_voucher',
+                        'is_saldo' => 0,
+                        'status' => 1,
+                    ]);
+                } elseif ($request->filled('catat_di_kas') && in_array($request->catat_di_kas, [1, '1', 'on', 'true'])) {
                     if ($request->tipe === 'masuk') {
                         $ket = 'Top Up Saldo Pelanggan AN. ' . $pelanggan->nama_pelanggan . ' (' . ($request->keterangan ?: 'Kas Masuk') . ')';
                         DB::table('tb_kas')->insert([

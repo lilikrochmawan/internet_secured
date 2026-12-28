@@ -167,6 +167,7 @@ class AdminPengaturanController extends Controller
         $request->validate([
             'wa_gateway' => 'required|in:fonnte,bablast',
             'token' => 'nullable|string',
+            'fonnte_delay' => 'nullable|integer|min:0|max:300',
             'bablast_token' => 'nullable|string',
             'bablast_media_token' => 'nullable|string',
         ]);
@@ -176,6 +177,7 @@ class AdminPengaturanController extends Controller
         DB::table('tbl_token')->where('id_token', 1)->update([
             'wa_gateway' => htmlspecialchars(strip_tags($request->wa_gateway)),
             'token' => $request->token ? htmlspecialchars(strip_tags($request->token)) : null,
+            'fonnte_delay' => max(0, (int) ($request->fonnte_delay ?? 5)),
             'bablast_token' => $request->bablast_token ? htmlspecialchars(strip_tags($request->bablast_token)) : null,
             'bablast_media_token' => $request->bablast_media_token ? htmlspecialchars(strip_tags($request->bablast_media_token)) : null,
             'status' => $status,

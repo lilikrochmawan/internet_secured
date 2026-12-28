@@ -127,9 +127,9 @@ class SendAutoBillingNotifications extends Command
                 continue;
             }
 
-            // Beri jeda 10 detik untuk mencegah spam filter/rate limit dari Fonnte (kecuali pesan pertama)
+            // Beri jeda sesuai pengaturan Fonnte untuk mencegah spam filter/rate limit (kecuali pesan pertama)
             if ($index > 0) {
-                sleep(10);
+                app(\App\Services\WhatsAppService::class)->sleepIfFonnte($index);
             }
 
             // Format isi pesan menggunakan template notifikasi

@@ -124,6 +124,12 @@ class AdminNotificationController extends Controller
             $waService = app(\App\Services\WhatsAppService::class);
 
             foreach ($pelangganList as $index => $pelanggan) {
+                if ($index > 0) {
+                    if (function_exists('set_time_limit')) {
+                        @set_time_limit(0);
+                    }
+                    $waService->sleepIfFonnte($index);
+                }
                 $odpName = $pelanggan->odpDetail->nama_odp ?? 'N/A';
 
                 // Format dinamis jika menggunakan tag nama
@@ -249,6 +255,12 @@ class AdminNotificationController extends Controller
         $waService = app(\App\Services\WhatsAppService::class);
 
         foreach ($pelangganList as $index => $pelanggan) {
+            if ($index > 0) {
+                if (function_exists('set_time_limit')) {
+                    @set_time_limit(0);
+                }
+                $waService->sleepIfFonnte($index);
+            }
             // Format dinamis
             $customPesan = str_replace(
                 ['$nama', '$pelanggan', '$penyebab', '$eror', '$waktu_mulai', '$hari_tanggal', '$estimasi', '$odp', '$odc'],
@@ -374,6 +386,12 @@ class AdminNotificationController extends Controller
         $waService = app(\App\Services\WhatsAppService::class);
 
         foreach ($pelangganList as $index => $pelanggan) {
+            if ($index > 0) {
+                if (function_exists('set_time_limit')) {
+                    @set_time_limit(0);
+                }
+                $waService->sleepIfFonnte($index);
+            }
             $odpName = $pelanggan->odpDetail->nama_odp ?? 'N/A';
 
             // Format dinamis
