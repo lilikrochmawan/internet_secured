@@ -916,8 +916,11 @@
                         <!-- Due Dates Details in Indonesian -->
                         @php
                             $firstUnpaid = collect($invoices)->where('status_bayar', '!=', 1)->sortBy('jatuh_tempo')->first();
-                            $dueDateStr = $firstUnpaid ? \Carbon\Carbon::parse($firstUnpaid->jatuh_tempo)->translatedFormat('d F Y') : '-';
-                            $suspendDateStr = $firstUnpaid ? \Carbon\Carbon::parse($firstUnpaid->jatuh_tempo)->translatedFormat('d F Y') : '-';
+                            $displayDueDate = $firstUnpaid && !empty($firstUnpaid->jatuh_tempo)
+                                ? $firstUnpaid->jatuh_tempo
+                                : ($pelanggan->jatuh_tempo ?? null);
+                            $dueDateStr = $displayDueDate ? \Carbon\Carbon::parse($displayDueDate)->translatedFormat('d F Y') : '-';
+                            $suspendDateStr = $dueDateStr;
                         @endphp
                         <div class="due-dates-info">
                             <div class="date-line">
