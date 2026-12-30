@@ -38,7 +38,7 @@ class TagihanService
      * Cek apakah jatuh_tempo tagihan ini memenuhi syarat "early due"
      * (jatuh di tanggal 1-5 bulan depan sehingga boleh tampil di bulan ini).
      */
-    private function isNextMonthEarlyDue(?string $jatuhTempo, string $nextMonthStr): bool
+    public function isNextMonthEarlyDue(?string $jatuhTempo, string $nextMonthStr): bool
     {
         if (!$jatuhTempo) {
             return false;
@@ -61,7 +61,7 @@ class TagihanService
      *
      * @return array{0: string, 1: string} [targetMonth, nextMonthStr]
      */
-    private function resolveMonthWindow(?string $currentMonth = null): array
+    public function resolveMonthWindow(?string $currentMonth = null): array
     {
         if ($currentMonth && preg_match('/^\d{6}$/', $currentMonth)) {
             $baseDate = Carbon::createFromFormat('mY', $currentMonth)->startOfMonth();

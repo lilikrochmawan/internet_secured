@@ -915,7 +915,7 @@
 
                         <!-- Due Dates Details in Indonesian -->
                         @php
-                            $firstUnpaid = collect($invoices)->where('status_bayar', '!=', 1)->first();
+                            $firstUnpaid = collect($invoices)->where('status_bayar', '!=', 1)->sortBy('jatuh_tempo')->first();
                             $dueDateStr = $firstUnpaid ? \Carbon\Carbon::parse($firstUnpaid->jatuh_tempo)->translatedFormat('d F Y') : '-';
                             $suspendDateStr = $firstUnpaid ? \Carbon\Carbon::parse($firstUnpaid->jatuh_tempo)->translatedFormat('d F Y') : '-';
                         @endphp

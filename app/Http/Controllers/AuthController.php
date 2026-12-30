@@ -99,12 +99,30 @@ class AuthController extends Controller
         $informasi = Informasi::orderByDesc('id_informasi')->first();
         $hasInformasi = Informasi::exists();
 
-        // Fetch last 5 invoices for history card
+        // Fetch last 5 visible invoices for history card (hide next month's unpaid regular bill unless due 1-5)
+        [, $nextMonthStr] = $this->tagihanService->resolveMonthWindow();
         $invoices = \Illuminate\Support\Facades\DB::table('tb_tagihan')
             ->whereIn('id_pelanggan', $pelangganIds)
             ->orderBy('id_tagihan', 'desc')
-            ->limit(5)
-            ->get();
+            ->limit(15)
+            ->get()
+            ->filter(function ($inv) use ($nextMonthStr) {
+                $isPaid = (string) ($inv->status_bayar ?? '') === '1';
+                $isManual = (int) ($inv->manual_invoice ?? 0) === 1;
+                $isPiutang = (string) ($inv->status_bayar ?? '') === '2';
+
+                if ($isPaid || $isManual || $isPiutang) {
+                    return true;
+                }
+
+                if (($inv->bulan_tahun ?? '') === $nextMonthStr) {
+                    return $this->tagihanService->isNextMonthEarlyDue($inv->jatuh_tempo ?? null, $nextMonthStr);
+                }
+
+                return true;
+            })
+            ->take(5)
+            ->values();
 
         $saldo = (int) ($pelanggan->saldo ?? 0);
         $mutasiSaldo = \App\Models\SaldoMutasi::where('id_pelanggan', $pelanggan->id_pelanggan)

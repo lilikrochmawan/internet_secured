@@ -29,8 +29,8 @@ class GenerateBulananTagihan extends Command
      */
     public function handle()
     {
-        $bulan = $this->option('month') ?: date('m');
-        $tahun = $this->option('year') ?: date('Y');
+        $bulan = str_pad((string) ((int) ($this->option('month') ?: date('m'))), 2, '0', STR_PAD_LEFT);
+        $tahun = (string) ((int) ($this->option('year') ?: date('Y')));
         $bulantahun = $bulan . $tahun;
 
         // Global billing settings
@@ -77,6 +77,7 @@ class GenerateBulananTagihan extends Command
         $generated = 0;
 
         foreach ($pelanggans as $plg) {
+            try {
             // Cek apakah pelanggan sedang dalam masa promo aktif pada bulan & tahun target
             $activePromo = \App\Models\Promo::getActivePromoForPeriod($plg->id_pelanggan, $bulan, $tahun);
 
@@ -137,7 +138,7 @@ class GenerateBulananTagihan extends Command
 
             $tgl_jatuh_tempo = sprintf('%04d-%02d-%02d 23:59:00', $due_year, $due_month, $due_day);
 
-            DB::transaction(function () use ($plg, $bulantahun, $total_tagihan, $tgl_jatuh_tempo, $activePromo, $isFreePackage) {
+            DB::transaction(function () use ($plg, $bulantahun, $total_tagihan, $tgl_jatuh_tempo, $activePromo, $isFreePackage, $due_year, $due_month, $due_day) {
                 $isFree = $isFreePackage || ((int)$total_tagihan === 0);
                 $status_bayar = ($activePromo || $isFree) ? 1 : null;
                 $terbayar = $activePromo ? $total_tagihan : ($isFree ? 0 : null);
@@ -170,19 +171,42 @@ class GenerateBulananTagihan extends Command
                     'jatuh_tempo' => $tgl_jatuh_tempo
                 ]);
 
-                // Update customer due date (jika langsung lunas karena Promo/Free, maju 1 bulan)
+                // Update customer due date (jangan menimpa jika masih ada tagihan reguler sebelumnya yang belum lunas)
                 $nextCustomerDue = $tgl_jatuh_tempo;
                 if ((int) $status_bayar === 1) {
                     $nextDueMonth = \Carbon\Carbon::create((int)$due_year, (int)$due_month, 1)->addMonth();
                     $clampedDay = min($due_day, $nextDueMonth->daysInMonth);
                     $nextCustomerDue = sprintf('%04d-%02d-%02d 23:59:00', $nextDueMonth->year, $nextDueMonth->month, $clampedDay);
                 }
+
+                $earliestUnpaid = DB::table('tb_tagihan')
+                    ->where('id_pelanggan', $plg->id_pelanggan)
+                    ->where(function ($q) {
+                        $q->whereNull('status_bayar')
+                          ->orWhereIn('status_bayar', [0, '0', 'belum', '']);
+                    })
+                    ->where(function ($q) {
+                        $q->whereNull('manual_invoice')
+                          ->orWhere('manual_invoice', 0);
+                    })
+                    ->whereNotNull('jatuh_tempo')
+                    ->orderBy('jatuh_tempo', 'asc')
+                    ->first();
+
+                if ($earliestUnpaid) {
+                    $nextCustomerDue = $earliestUnpaid->jatuh_tempo;
+                }
+
                 DB::table('tb_pelanggan')
                     ->where('id_pelanggan', $plg->id_pelanggan)
                     ->update(['jatuh_tempo' => $nextCustomerDue]);
             });
 
             $generated++;
+            } catch (\Throwable $e) {
+                $this->error("Gagal generate tagihan untuk pelanggan #{$plg->id_pelanggan} ({$plg->nama_pelanggan}): " . $e->getMessage());
+                Log::error("GenerateBulananTagihan Error pelanggan #{$plg->id_pelanggan} ({$plg->nama_pelanggan}): " . $e->getMessage());
+            }
         }
 
         $this->info("Successfully generated {$generated} bills for period {$bulan}-{$tahun}.");
